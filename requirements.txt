@@ -1,0 +1,12 @@
+torch
+transformers
+accelerate>=1.1.0
+peft
+scikit-learn
+matplotlib
+pretty_midi
+mido
+numpy
+tqdm
+gdown
+anticipation @ git+https://github.com/jthickstun/anticipation.git
