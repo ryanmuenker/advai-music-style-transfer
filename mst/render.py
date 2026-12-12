@@ -19,12 +19,24 @@ def render(midi_path, wav_path=None, soundfont=SOUNDFONT):
         sfid = synth.sfload(str(soundfont))
         if sfid < 0:
             raise OSError(f"Could not load soundfont: {soundfont}")
-        audio = midi.fluidsynth(fs=rate, synthesizer=synth, sfid=sfid)
+        audio = np.empty(0)
+        for instrument in midi.instruments:
+            if not instrument.notes:
+                continue
+            synth.system_reset()
+            part = instrument.fluidsynth(synthesizer=synth, sfid=sfid)
+            if part.size > audio.size:
+                audio, part = part, audio
+            audio[:part.size] += part
     finally:
         synth.delete()
+    if audio.size:
+        peak = max(audio.max(), -audio.min())
+        if peak:
+            audio *= 32767 / peak
     with wave.open(str(wav_path), "wb") as stream:
         stream.setparams((1, 2, rate, 0, "NONE", "not compressed"))
-        stream.writeframes(np.asarray(audio * 32767, dtype="<i2").tobytes())
+        stream.writeframes(np.asarray(audio, dtype="<i2"))
     return wav_path
 
 

@@ -19,7 +19,7 @@ from flask import Flask, Response, abort, request, send_file
 from werkzeug.exceptions import HTTPException
 
 from mst.instruments import DRUMS, GENRES, palette, reference_palette
-from mst.melody import bars_to_seconds, controls_clip, default_start, find_bass, find_melody, source_clip
+from mst.melody import bars_to_seconds, controls_clip, default_start, find_bass, find_melody, song_tempo, source_clip
 from mst.render import SOUNDFONT, render
 from mst.transfer import arrange, arrange_layered, control_parts, layer_order, load_model, reference_clip
 
@@ -37,7 +37,7 @@ app.config.update(MAX_CONTENT_LENGTH=2_200_000, TRUSTED_HOSTS=['127.0.0.1', 'loc
 worker = ThreadPoolExecutor(max_workers=1)
 model = None
 model_lock = Lock()
-media = TemporaryDirectory(prefix='reband-')
+media = TemporaryDirectory()
 clips = deque()
 clip_lock = Lock()
 busy = Lock()
@@ -202,24 +202,25 @@ def _settings():
         bass = None
     if sum(len(i.notes) for i in parts) > 1200:
         abort(400, 'Choose a less dense melody or fewer bars.')
+    controls = controls_clip(parts, song_tempo(song), song.resolution)
     reference = request.files.get('reference')
     if reference is None and request.form.get('mode') == 'reference':
         if genre not in REFERENCES or not (STYLES / REFERENCES[genre]).is_file():
             abort(400, 'Reference missing. Choose a preset or upload a MIDI.')
         reference = STYLES / REFERENCES[genre]
     if reference is None:
-        return genre, parts, length, palette(genre, lead, bass), False
+        return genre, controls, length, palette(genre, lead, bass), False
     clip = reference_clip(_midi(reference))
     order = layer_order(clip, reference_palette(clip, lead, bass))
     if not order:
         abort(400, 'No usable accompaniment. Try a reference with more instruments.')
     if len(order) > 12:
         abort(400, 'Choose a reference with at most 12 accompaniment instruments.')
-    return genre, parts, length, order, True
+    return genre, controls, length, order, True
 
 
 def _produce(settings, updates, stopped):
-    genre, parts, length, instruments, layered = settings
+    genre, controls, length, instruments, layered = settings
     deadline = time.monotonic() + 120
     previous = -1
 
@@ -239,8 +240,8 @@ def _produce(settings, updates, stopped):
 
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / 'controls.mid'
-        controls_clip(parts).write(str(path))
-        programs = [p.program for p in parts if p.notes]
+        controls.write(str(path))
+        programs = [p.program for p in controls.instruments]
         run = arrange_layered if layered else arrange
         result = run(model.result(), path, length, programs, instruments, progress=progress)
         updates.put({'percent': 99, 'stage': 'Rendering'})
@@ -299,5 +300,5 @@ def _generate():
 if __name__ == '__main__':
     logging.getLogger('werkzeug').setLevel(logging.WARNING)
     _start_model()
-    print('Reband · http://127.0.0.1:7860', flush=True)
+    print('http://127.0.0.1:7860', flush=True)
     app.run(host='127.0.0.1', port=7860, threaded=True)

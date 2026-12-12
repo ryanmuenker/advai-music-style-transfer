@@ -16,7 +16,7 @@ Table 1. Genre accuracies and top-1 same-song retrieval rates on 239 XMIDI test 
 
 We trained for 400 optimizer steps on an 8 GB laptop with 512-token sequences, batch size one, gradients accumulated over four sequences and a peak learning rate of 0.0001 (1,600 sequences; about 42 minutes). We compared the saved adapter and a zero-shift baseline on 30 excerpts sampled across the validation split (seed 0), not the first 30 files. We average over predicted tokens, excluding padding. The **style gap** is wrong-song minus right-song loss in nats per token. A positive gap favours the correct embedding. We also score the opening 64 events.
 
-{{conditioning_readout}} The large improvement in prediction and the small effect of matching the reference answer different questions. Fixed notes and preceding events may already reveal the band. The short training run and the embedding's own limitations are alternative explanations; this experiment does not separate them.
+{{conditioning_readout}} Excluding silent style windows left these results unchanged. Fixed notes and preceding events may already reveal the band. The original run weighted accumulated batches equally; new training weights predicted tokens. We did not retrain to isolate the effect of this change.
 
 ![Training history under the original sampling rules. The corrected checkpoint comparison is given in the text; intermediate checkpoints were not re-evaluated.](figures/training_curve.png){width=93%}
 

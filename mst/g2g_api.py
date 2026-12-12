@@ -1,4 +1,5 @@
 import argparse
+import json
 import math
 import time
 from pathlib import Path
@@ -27,7 +28,7 @@ def to_sequence(pm):
     return ns
 
 
-def to_midi(ns):
+def to_midi(ns, bars=8):
     if not ns.notes:
         raise ValueError("empty accompaniment")
     if not ns.tempos or any(not math.isfinite(t.qpm) or t.qpm <= 0 or not math.isfinite(t.time) or t.time < 0
@@ -37,11 +38,16 @@ def to_midi(ns):
     if not 1 <= 60_000_000 / qpm < 2 ** 24:
         raise ValueError("tempo outside the MIDI range")
     pm = pretty_midi.PrettyMIDI(initial_tempo=qpm)
+    limit = (bars * 4 + 1 / pm.resolution) * 60 / qpm
+    if not 0 <= ns.total_time <= limit or any(t.time > limit for t in ns.tempos):
+        raise ValueError("response exceeds requested excerpt")
     tracks = {}
     for n in ns.notes:
         if not (0 <= n.pitch <= 127 and 0 <= n.program <= 127 and 1 <= n.velocity <= 127 and n.instrument >= 0
                 and 0 <= n.start_time < n.end_time < math.inf):
             raise ValueError("invalid MIDI note")
+        if n.end_time > limit:
+            raise ValueError("note exceeds requested excerpt")
         if pm.time_to_tick(n.end_time) <= pm.time_to_tick(n.start_time):
             raise ValueError("note shorter than MIDI resolution")
         key = (n.instrument, n.program, n.is_drum)
@@ -52,7 +58,7 @@ def to_midi(ns):
     return pm
 
 
-def transfer(content_pm, style_pm, model="v01_drums", temperature=0.6, retries=3):
+def transfer(content_pm, style_pm, model="v01_drums", temperature=0.6, retries=3, *, bars=8):
     files = {"content_input": to_sequence(content_pm).SerializeToString(),
              "style_input": to_sequence(style_pm).SerializeToString()}
     for attempt in range(retries):
@@ -68,7 +74,7 @@ def transfer(content_pm, style_pm, model="v01_drums", temperature=0.6, retries=3
         if r.status_code != 200:
             raise RuntimeError(f"Groove2Groove API {r.status_code}: {r.text[:200]}")
         try:
-            return to_midi(NoteSequence.FromString(r.content))
+            return to_midi(NoteSequence.FromString(r.content), bars)
         except (DecodeError, ValueError) as exc:
             raise RuntimeError(f"Invalid Groove2Groove response: {exc}") from exc
     raise RuntimeError("Groove2Groove API rate limit")
@@ -80,7 +86,9 @@ def main():
     ap.add_argument("--model", default="v01_drums")
     args = ap.parse_args()
     d = Path(args.pair_dir)
-    out = transfer(pretty_midi.PrettyMIDI(str(d / "content.mid")), pretty_midi.PrettyMIDI(str(d / "style.mid")), args.model)
+    meta = json.loads((d / "pair.json").read_text())
+    out = transfer(pretty_midi.PrettyMIDI(d / "content.mid"), pretty_midi.PrettyMIDI(d / "style.mid"),
+                   args.model, bars=meta["bars"])
     write_midi(out, d / "g2g_raw.mid")
     print(d / "g2g_raw.mid", [(i.program, i.is_drum, len(i.notes)) for i in out.instruments])
 

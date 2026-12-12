@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import pretty_midi
 
 from mst.benchmark import digest, plan_pairs, provenance, reusable, write_json
-from mst.evaluate_transfer import genre_of, prepare
+from mst.evaluate_transfer import genre_of, prepare, retime
 from mst.g2g_api import to_midi, to_sequence
 from mst.instruments import GENRES
 from mst.metrics import chroma_similarity
@@ -83,6 +83,30 @@ class PublicationTests(unittest.TestCase):
         left = [pretty_midi.Note(90, 72, 0, 1 / 12)]
         right = [pretty_midi.Note(90, 72, 1 / 12, 2 / 12)]
         self.assertEqual(chroma_similarity(left, right, window=1, stride=1), 0)
+
+    def test_one_tick_control_survives_slow_tempo_export(self):
+        pm = excerpt()
+        pm.instruments[0].notes = [pretty_midi.Note(48, 72, 100 / 440, 101 / 440)]
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'published.mid'
+            retime(pm, 80).write(str(path))
+            result = pretty_midi.PrettyMIDI(path)
+            self.assertAlmostEqual(result.get_tempo_changes()[1][0], 80)
+            note, = result.instruments[0].notes
+            self.assertEqual((note.velocity, note.pitch), (48, 72))
+            self.assertAlmostEqual(note.start, 100 / 440)
+            self.assertAlmostEqual(note.end, 101 / 440)
+
+    def test_service_timestamps_are_limited_in_beats_before_rescaling(self):
+        seq = to_sequence(excerpt())
+        seq.tempos[0].qpm = 60
+        self.assertAlmostEqual(to_midi(seq, bars=1).get_end_time(), 3.04)
+        seq.tempos[0].qpm = 120
+        with self.assertRaisesRegex(ValueError, 'exceeds'):
+            to_midi(seq, bars=1)
+        seq.notes[-1].end_time = 1e12
+        with self.assertRaisesRegex(ValueError, 'exceeds'):
+            to_midi(seq, bars=8)
 
     def test_service_response_must_be_playable(self):
         with self.assertRaises(ValueError):

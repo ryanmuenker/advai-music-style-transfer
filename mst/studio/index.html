@@ -3,14 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Reband — Style transfer</title>
+  <title>Music style transfer</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/assets/studio.css">
   <script defer src="/assets/studio.js"></script>
 </head>
 <body>
   <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="mark" viewBox="0 0 32 32"><path stroke-width="3.8" d="M3 14v5M9.5 8v16M16 3v26M22.5 10v12M29 13v6"/></symbol>
     <symbol id="shuffle" viewBox="0 0 24 24"><path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3-1 4.5-3.1M14 9c1.4-2 2.4-3 4-3h3m-3-3 3 3-3 3"/></symbol>
     <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
     <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
@@ -20,7 +19,6 @@
     <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
   </svg>
   <header>
-    <div class="brand"><svg><use href="#mark"/></svg>Reband</div>
     <nav><button aria-pressed="true" data-page="studio">Studio</button><button aria-pressed="false" data-page="examples">Examples</button></nav>
     <span id="status" role="status">Loading model</span>
   </header>
@@ -49,7 +47,7 @@
       </div>
       <div class="actions">
         <label class="duration"><select id="bars" aria-label="Excerpt length"><option value="2">2 bars</option><option value="4" selected>4 bars</option><option value="8">8 bars</option></select><svg><use href="#chevron"/></svg></label>
-        <button id="generate" disabled><svg><use href="#mark"/></svg><span>Generate</span></button>
+        <button id="generate" disabled><svg hidden><use href="#stop"/></svg><span>Generate</span></button>
       </div>
       <p id="message" role="alert"></p>
     </section>

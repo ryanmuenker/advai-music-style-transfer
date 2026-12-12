@@ -17,6 +17,24 @@ def instrument(program, *notes, is_drum=False):
 
 
 class MelodyTests(unittest.TestCase):
+    def test_prepare_protects_song_and_reference_before_writing(self):
+        for name, reference in (("source.mid", False), ("content.mid", True), ("style.mid", True),
+                                ("controls.mid", False), ("pair.json", True), ("alias.mid", True)):
+            with self.subTest(name=name), TemporaryDirectory() as tmp:
+                d = Path(tmp)
+                pm = pretty_midi.PrettyMIDI()
+                pm.instruments = [instrument(0, (73, 0, 10))]
+                pm.write(str(d / name))
+                pm.write(str(d / "other.mid"))
+                if name == "alias.mid":
+                    (d / "style.mid").symlink_to(d / name)
+                song, ref = (d / "other.mid", d / name) if reference else (d / name, d / "other.mid")
+                before = {p.name: p.read_bytes() for p in d.iterdir()}
+                with self.assertRaisesRegex(ValueError, "overwrite"):
+                    prepare(SimpleNamespace(song=str(song), reference=str(ref), out=d, melody_track=None,
+                                            start=0, ref_start=0, bars=1))
+                self.assertEqual({p.name: p.read_bytes() for p in d.iterdir()}, before)
+
     def test_merge_uses_original_track_index_and_isolated_accompaniment(self):
         pm = pretty_midi.PrettyMIDI()
         pm.instruments = [instrument(0, (51, 0, 1)), instrument(1, (60, 0, 4)), instrument(2, (76, 0, 4))]
@@ -28,6 +46,7 @@ class MelodyTests(unittest.TestCase):
             pm.write(song)
             prepare(SimpleNamespace(song=song, reference=song, out=d, melody_track="2", start=1, ref_start=1, bars=1))
             (d / "g2g_raw.mid").write_bytes((d / "content.mid").read_bytes())
+            Path(song).unlink()
             merge(SimpleNamespace(pair_dir=d, genre=None))
             output = pretty_midi.PrettyMIDI(str(d / "g2g.mid"))
             self.assertEqual([(i.program, n.pitch) for i in output.instruments for n in i.notes], [(1, 60), (2, 76)])

@@ -12,6 +12,13 @@
 - **Compare like with like.** A shell quoting error initially evaluated only one source, and the scoring script summarized whichever MIDI files existed. The three completed pilot pairs are POP909 001 crossed with rock, jazz and classical. On those exact pairs, instrument-group overlap was 0.389 (genre list), 0.944 (layered), 1.000 (Groove2Groove); rescored generated-only harmony was 0.737, 0.867, 0.896, respectively. Do not mix this completion-selected pilot with the eight-pair comparison.
 - **Stopping the main process did not stop the queue.** An earlier watcher launched baseline work after a pause request. Cancel queued follow-on work first, stop the active job, then check for surviving processes. An ungenerated morph should never be presented as a demo result.
 
+## Third [review](https://github.com/ryanmuenker/advai-music-style-transfer/pull/1#pullrequestreview-6313343175): what counts as a valid comparison?
+
+- **A file on disk does not prove a run succeeded.** A failed baseline could leave yesterday’s MIDI in place. The notebook now starts in a fresh directory, stops on a failed command and requires both methods to finish every pair before making the table. Preparation refuses to overwrite inputs and captures the selected melody for merging.
+- **Seconds and bars are different checks.** Eight bars at 90 BPM last about 21.33 seconds. At 120 BPM the same duration fills 10⅔ bars. Compare the MIDI grid as well as playback. Count a program’s activity across all tracks, not just its last track.
+- **A quiet reference is not always silent.** A held note counts even if its attack precedes the window. Excluding truly empty windows left all five validation metrics unchanged on the same 30 songs. New training weights accumulated gradients by predicted tokens; we did not retrain the saved model.
+- **Keep evidence tied to the experiment.** A four-bar run can have the same song names as an eight-bar run. The report now checks source and clip hashes, generation settings and the arrangements used for the archived figures. These checks do not imply that the original comparison used stale files.
+
 ## Second [review](https://github.com/ryanmuenker/advai-music-style-transfer/pull/1#pullrequestreview-6312579640): what to show live
 
 - **An onset match is not a performance match.** All eight adapted clips passed the attack audit, but velocities of 40–118 became 72. No control exceeded 9.99 seconds in those clips; a 12-second test exposed the duration cap. The demo now uses tokens for conditioning and restores the original clipped notes on export. The source preview also carries pedal and pitch-bend state. [Control audit](results/control_audit.json)

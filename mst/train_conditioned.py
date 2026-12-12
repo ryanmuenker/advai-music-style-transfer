@@ -9,6 +9,7 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
+from mst.benchmark import write_json
 from mst.conditioned import CONTEXT, StyleConditionedAMT
 from mst.conditioned_data import ConditionedDataset
 
@@ -74,8 +75,21 @@ def _schedule(opt, lr, steps):
     return torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=steps, pct_start=max(0.05, 3 / steps))
 
 
-def _update(scaler, opt, params, sched):
+def _backward(model, batch, style_dropout, amp, scaler):
+    ids, labels, style = batch
+    tokens = (labels[:, 1:] != -100).sum().item()
+    device = model.device
+    with amp():
+        loss = model.loss(ids.to(device), labels.to(device), style.to(device), style_dropout, reduction="sum")
+    scaler.scale(loss).backward()
+    return loss.detach(), tokens
+
+
+def _update(scaler, opt, params, sched, tokens):
     scaler.unscale_(opt)
+    for param in params:
+        if param.grad is not None:
+            param.grad.div_(tokens)
     torch.nn.utils.clip_grad_norm_(params, 1.0)
     scale = scaler.get_scale()
     scaler.step(opt)
@@ -133,36 +147,37 @@ def main():
     print(json.dumps(history[-1]), flush=True)
     best = float("inf")
 
-    step, micro, running, pending, since_eval, t0 = 0, 0, 0.0, 0.0, 0, time.time()
+    step = micro = running_tokens = pending_tokens = 0
+    running = pending = 0.0
+    t0 = time.time()
     done = False
     model.train()
     while not done:
-        for ids, labels, style in loader:
-            with amp():
-                loss = model.loss(ids.to(device), labels.to(device), style.to(device), args.style_dropout)
-            scaler.scale(loss / args.grad_accum).backward()
-            pending += loss.item() / args.grad_accum
-            del loss
+        for batch in loader:
+            loss, tokens = _backward(model, batch, args.style_dropout, amp, scaler)
+            pending += loss
+            pending_tokens += tokens
             release(device)
             micro += 1
             if micro % args.grad_accum:
                 continue
-            if _update(scaler, opt, params, sched):
+            if _update(scaler, opt, params, sched, pending_tokens):
                 step += 1
-                since_eval += 1
-                running += pending
+                running_tokens += pending_tokens
+                running += pending.item()
             pending = 0.0
+            pending_tokens = 0
             out_of_time = args.max_minutes is not None and time.time() - t0 > 60 * args.max_minutes
             done = step >= stop_step or out_of_time
-            if since_eval and (step % args.eval_every == 0 or done):
-                row = {"step": step, "train_loss": running / since_eval, "seconds": round(time.time() - t0),
+            if running_tokens and (step % args.eval_every == 0 or done):
+                row = {"step": step, "train_loss": running / running_tokens, "seconds": round(time.time() - t0),
                        **validate(model, args.data, seq_len, args.batch, device, amp, args.eval_batches)}
                 if device == "mps":
                     row["gpu_mem_gb"] = round(torch.mps.driver_allocated_memory() / 1e9, 2)
-                running, since_eval = 0.0, 0
+                running, running_tokens = 0.0, 0
                 history.append(row)
                 print(json.dumps(row), flush=True)
-                (out / "history.json").write_text(json.dumps(history, indent=2))
+                write_json(out / "history.json", history)
                 if row["valid_loss"] < best:
                     best = row["valid_loss"]
                     model.save(out, step=step)

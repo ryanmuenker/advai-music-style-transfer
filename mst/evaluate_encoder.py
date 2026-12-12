@@ -20,7 +20,7 @@ from mst.instruments import XMIDI_GENRES
 def embed(model, ds, device, batch=64):
     model.eval()
     out, songs, genres = [], [], []
-    for x, song, genre in DataLoader(ds, batch_size=batch, num_workers=2):
+    for x, song, genre in DataLoader(ds, batch_size=batch, num_workers=2 if len(ds) > batch else 0):
         out.append(model(x.to(device)).float().cpu())
         songs.append(song)
         genres.append(genre)
@@ -49,16 +49,20 @@ def retrieval(x, songs):
 
 
 def scores(train, test, test_transposed=None):
-    (xtr, _, ytr), (xte, ste, yte) = train, test
+    xte, ste, yte = test
     with threadpool_limits(1):
+        result = {"same_song_retrieval": retrieval(xte, ste)}
+        if test_transposed is not None:
+            result["retrieval_transposed"] = retrieval(test_transposed[0], test_transposed[1])
+        if train is None or np.unique(train[2]).size < 2:
+            return result, None
+        xtr, _, ytr = train
         probe = make_pipeline(StandardScaler(), LogisticRegression(max_iter=3000)).fit(xtr, ytr)
         knn = make_pipeline(StandardScaler(), KNeighborsClassifier(n_neighbors=min(10, len(ytr)), metric="cosine"))
         knn.fit(xtr, ytr)
-        result = {"linear_probe": float(probe.score(xte, yte)), "knn": float(knn.score(xte, yte)),
-                  "same_song_retrieval": retrieval(xte, ste)}
-        if test_transposed is not None:
-            result["retrieval_transposed"] = retrieval(test_transposed[0], test_transposed[1])
-    return result, probe.predict(xte)
+        predictions = probe.predict(xte)
+        result.update(linear_probe=float((predictions == yte).mean()), knn=float(knn.score(xte, yte)))
+    return result, predictions
 
 
 def style_map(x, genres, path):
@@ -101,13 +105,21 @@ def _stratified_indices(genres, count):
                            for label, quota in zip(labels, quotas)])
 
 
-def evaluate(model, data, device, train_split="train", test_split="valid", max_train_songs=None):
-    train_ds = WindowDataset(data, train_split, per_song=1)
+def _probe_dataset(data, split, max_train_songs=None):
+    train_ds = WindowDataset(data, split, per_song=1)
+    if np.unique(train_ds.store.genre).size < 2:
+        return None
     if max_train_songs and max_train_songs < len(train_ds):
         indices = _stratified_indices(train_ds.store.genre, max_train_songs)
         train_ds.items = [train_ds.items[i] for i in indices]
+    return train_ds
+
+
+def evaluate(model, data, device, train_split="train", test_split="valid", max_train_songs=None):
+    train_ds = _probe_dataset(data, train_split, max_train_songs)
     test_ds = WindowDataset(data, test_split, per_song=2)
-    result, _ = scores(embed(model, train_ds, device), embed(model, test_ds, device))
+    train = embed(model, train_ds, device) if train_ds else None
+    result, _ = scores(train, embed(model, test_ds, device))
     return result
 
 
@@ -121,7 +133,7 @@ def main():
 
     device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     model, ckpt = load(args.checkpoint, device)
-    train_ds = WindowDataset(args.data, "train", per_song=1)
+    train_ds = _probe_dataset(args.data, "train")
     test_ds = WindowDataset(args.data, args.split, per_song=2)
     test_tr = WindowDataset(args.data, args.split, per_song=2, transpose=6)
 
@@ -129,11 +141,12 @@ def main():
     random_model = StyleEncoder(**ckpt["config"]).to(device)
     trained_test = embed(model, test_ds, device)
     results = {
-        "trained encoder": scores(embed(model, train_ds, device), trained_test, embed(model, test_tr, device))[0],
-        "random-init encoder": scores(embed(random_model, train_ds, device), embed(random_model, test_ds, device),
-                                      embed(random_model, test_tr, device))[0],
-        "handcrafted (instrumentation, density, register)": scores(handcrafted(train_ds), handcrafted(test_ds),
-                                                                   handcrafted(test_tr))[0],
+        "trained encoder": scores(embed(model, train_ds, device) if train_ds else None,
+                                  trained_test, embed(model, test_tr, device))[0],
+        "random-init encoder": scores(embed(random_model, train_ds, device) if train_ds else None,
+                                      embed(random_model, test_ds, device), embed(random_model, test_tr, device))[0],
+        "handcrafted (instrumentation, density, register)": scores(handcrafted(train_ds) if train_ds else None,
+                                                                   handcrafted(test_ds), handcrafted(test_tr))[0],
     }
 
     out = Path(args.out)
@@ -143,9 +156,10 @@ def main():
     print("| features | linear probe (genre) | kNN (genre) | same-song retrieval | retrieval, transposed ±6 |")
     print("|---|---|---|---|---|")
     for k, v in results.items():
-        print(f"| {k} | {v['linear_probe']:.3f} | {v['knn']:.3f} | {v['same_song_retrieval']:.3f} | "
-              f"{v['retrieval_transposed']:.3f} |")
-    print(f"chance (genre) = {1 / len(XMIDI_GENRES):.3f}; {len(test_ds.store)} test songs; map: {map_path or 'skipped'}")
+        probes = f"{v['linear_probe']:.3f} | {v['knn']:.3f}" if train_ds else "N/A | N/A"
+        print(f"| {k} | {probes} | {v['same_song_retrieval']:.3f} | {v['retrieval_transposed']:.3f} |")
+    chance = f"{1 / len(XMIDI_GENRES):.3f}" if train_ds else "N/A (fewer than two training genres)"
+    print(f"chance (genre) = {chance}; {len(test_ds.store)} test songs; map: {map_path or 'skipped'}")
 
 
 if __name__ == "__main__":

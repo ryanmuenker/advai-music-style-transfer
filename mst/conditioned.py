@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import torch
 import torch.nn as nn
@@ -7,7 +8,21 @@ import torch.nn.functional as F
 from peft import LoraConfig, PeftModel, get_peft_model
 from transformers import AutoModelForCausalLM
 
+from mst.benchmark import write_text
+
 CONTEXT = 1024
+CURRENT = "conditioned.current"
+
+
+def checkpoint_dir(path):
+    root = Path(path)
+    pointer = root / CURRENT
+    if not pointer.is_file():
+        return root
+    name = pointer.read_text()
+    if not name.startswith("checkpoint-") or Path(name).name != name:
+        raise ValueError(f"Invalid checkpoint reference in {pointer}")
+    return root / name
 
 
 class StyleConditionedAMT(nn.Module):
@@ -39,25 +54,31 @@ class StyleConditionedAMT(nn.Module):
         shift = self.style_proj(style.to(tokens.dtype))[:, None, :]
         return self.lm(inputs_embeds=tokens + shift).logits
 
-    def loss(self, input_ids, labels, style, style_dropout=0.0):
+    def loss(self, input_ids, labels, style, style_dropout=0.0, reduction="mean"):
         if style_dropout > 0:
             drop = torch.rand(len(style), device=style.device) < style_dropout
             style = torch.where(drop[:, None], self.null_style.expand_as(style), style)
         logits = self.logits(input_ids, style)
         return F.cross_entropy(logits[:, :-1].reshape(-1, logits.shape[-1]).float(), labels[:, 1:].reshape(-1),
-                               ignore_index=-100)
+                               ignore_index=-100, reduction=reduction)
 
     def save(self, out, step=None):
         out = Path(out)
         out.mkdir(parents=True, exist_ok=True)
-        self.lm.save_pretrained(out / "adapter")
-        torch.save({"style_proj": self.style_proj.state_dict(), "null_style": self.null_style.detach().cpu(),
-                    "step": step}, out / "style.pt")
-        (out / "config.json").write_text(json.dumps(self.config, indent=2))
+        with TemporaryDirectory(dir=out) as tmp:
+            stage = Path(tmp) / "checkpoint"
+            stage.mkdir()
+            self.lm.save_pretrained(stage / "adapter")
+            torch.save({"style_proj": self.style_proj.state_dict(), "null_style": self.null_style.detach().cpu(),
+                        "step": step}, stage / "style.pt")
+            (stage / "config.json").write_text(json.dumps(self.config, indent=2))
+            name = f"checkpoint-{Path(tmp).name}"
+            stage.rename(out / name)
+        write_text(out / CURRENT, name)
 
     @classmethod
     def load(cls, path, device="cpu"):
-        path = Path(path)
+        path = checkpoint_dir(path)
         model = cls(**json.loads((path / "config.json").read_text()), adapter_dir=path / "adapter")
         state = torch.load(path / "style.pt", map_location="cpu", weights_only=True)
         model.style_proj.load_state_dict(state["style_proj"])
@@ -66,7 +87,7 @@ class StyleConditionedAMT(nn.Module):
 
 
 def is_conditioned(path):
-    return (Path(path) / "style.pt").exists()
+    return (checkpoint_dir(path) / "style.pt").is_file()
 
 
 class StyledLM(nn.Module):

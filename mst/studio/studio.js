@@ -202,7 +202,7 @@ function controls() {
   $('#random').disabled = locked || !library || Object.keys(library.songs).length < 2
   generate.disabled = !ready || !original.clip || preparing
   generate.querySelector('span').textContent = run ? 'Stop' : 'Generate'
-  generate.querySelector('use').setAttribute('href', run ? '#stop' : '#mark')
+  generate.querySelector('svg').toggleAttribute('hidden', !run)
   $('#working').hidden = !run
 }
 

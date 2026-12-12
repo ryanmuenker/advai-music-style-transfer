@@ -8,9 +8,11 @@ import numpy as np
 import torch
 from anticipation.config import TIME_RESOLUTION
 from anticipation.vocab import DUR_OFFSET, NOTE_OFFSET, TIME_OFFSET
+from transformers import GPT2Config, GPT2LMHeadModel
 
+from mst.conditioned import StyleConditionedAMT, checkpoint_dir, is_conditioned
 from mst.conditioned_data import CACHE_VERSION
-from mst.train_conditioned import _schedule, _training_loader, _update, validate
+from mst.train_conditioned import _backward, _schedule, _training_loader, _update, validate
 
 
 class StyleScores(torch.nn.Module):
@@ -79,6 +81,76 @@ class TrainingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "No songs in the train split"):
             _training_loader(self.cache([1]), 4, 8, 0)
 
+    def tiny_model(self, root):
+        base = root / "base"
+        config = GPT2Config(vocab_size=16, bos_token_id=0, eos_token_id=15, n_positions=8, n_embd=8,
+                            n_head=1, n_layer=1, layer_norm_epsilon=1.0)
+        with torch.random.fork_rng(devices=[]):
+            torch.random.default_generator.manual_seed(7)
+            GPT2LMHeadModel(config).save_pretrained(base)
+            return StyleConditionedAMT(str(base), style_dim=2, lora_r=2).eval()
+
+    def test_padded_microbatches_match_joint_token_mean_before_clipping(self):
+        with TemporaryDirectory() as tmp:
+            model = self.tiny_model(Path(tmp))
+            param = model.style_proj[-1].bias
+            opt = torch.optim.SGD([param], lr=1.0)
+            sched = _schedule(opt, 1.0, 1)
+            scaler = torch.amp.GradScaler("cpu")
+            ids = torch.tensor([[0, 1, 0, 0, 0], [0, 2, 2, 2, 2]])
+            labels = torch.tensor([[0, 1, -100, -100, -100], [0, 2, 2, 2, 2]])
+            style = torch.zeros(2, 2)
+            mean = model.loss(ids, labels, style)
+            expected, = torch.autograd.grad(mean, param)
+            loss_sum = tokens = 0
+            for batch in zip(ids.split(1), labels.split(1), style.split(1)):
+                loss, count = _backward(model, batch, 0.0, nullcontext, scaler)
+                loss_sum += loss.item()
+                tokens += count
+            self.assertAlmostEqual(loss_sum / tokens, mean.item(), places=5)
+            self.assertTrue(_update(scaler, opt, [param], sched, tokens))
+            torch.testing.assert_close(param.detach(), -expected)
+
+    def test_interrupted_checkpoint_keeps_best_and_final_snapshots_independent(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            model = self.tiny_model(root)
+            best = root / "best"
+            final = best / "step-400"
+
+            def publish(path, step):
+                with torch.no_grad():
+                    next(p for p in model.lm.parameters() if p.requires_grad).fill_(step)
+                    model.style_proj[-1].bias.fill_(step)
+                    model.null_style.fill_(step)
+                model.save(path, step=step)
+
+            def check(path, step):
+                self.assertTrue(is_conditioned(path))
+                loaded = StyleConditionedAMT.load(path)
+                adapter = next(p for p in loaded.lm.parameters() if p.requires_grad)
+                for weight in (adapter, loaded.style_proj[-1].bias, loaded.null_style):
+                    self.assertTrue(torch.all(weight == step))
+                state = torch.load(checkpoint_dir(path) / "style.pt", weights_only=True)
+                self.assertEqual(state["step"], step)
+
+            def interrupt(*args):
+                raise OSError("interrupted after adapter write")
+
+            publish(best, 100)
+            previous = checkpoint_dir(best)
+            publish(final, 400)
+            with model.style_proj.register_state_dict_pre_hook(interrupt):
+                for path in (best, final):
+                    with self.assertRaisesRegex(OSError, "interrupted"):
+                        publish(path, 500)
+            check(best, 100)
+            check(final, 400)
+            publish(best, 600)
+            check(best, 600)
+            check(previous, 100)
+            check(final, 400)
+
     def test_overflow_retries_same_step_even_on_short_schedules(self):
         for steps in (1, 2, 3, 4):
             with self.subTest(steps=steps):
@@ -88,12 +160,14 @@ class TrainingTests(unittest.TestCase):
                 scaler = torch.amp.GradScaler("cpu", growth_interval=1)
                 initial_lr = opt.param_groups[0]["lr"]
                 scaler.scale(weight * float("inf")).backward()
-                self.assertFalse(_update(scaler, opt, [weight], sched))
+                self.assertFalse(_update(scaler, opt, [weight], sched, 1))
                 self.assertEqual(weight.item(), 1.0)
                 self.assertEqual(opt.param_groups[0]["lr"], initial_lr)
-                for _ in range(steps):
+                for i in range(steps):
                     before = weight.item()
                     scaler.scale(weight.square()).backward()
-                    self.assertTrue(_update(scaler, opt, [weight], sched))
+                    self.assertTrue(_update(scaler, opt, [weight], sched, 4))
                     self.assertLess(weight.item(), before)
+                    if i == 0:
+                        self.assertAlmostEqual(weight.item(), 1 - initial_lr / 2)
                 self.assertEqual(sched.last_epoch, steps)

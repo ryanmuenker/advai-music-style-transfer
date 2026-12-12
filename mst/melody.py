@@ -1,5 +1,6 @@
 from copy import copy
 from itertools import chain, islice
+from math import ceil
 
 import numpy as np
 import pretty_midi
@@ -81,8 +82,17 @@ def clip_part(notes, start, length, program, name, is_drum=False):
     return part
 
 
-def controls_clip(parts, tempo=120.0):
-    out = pretty_midi.PrettyMIDI(initial_tempo=tempo)
+def tempo_resolution(resolution, source_tempo, target_tempo):
+    ticks = ceil(resolution * source_tempo / target_tempo)
+    if ticks > 32767:
+        raise ValueError("Target tempo requires more than 32767 MIDI ticks per beat")
+    return ticks
+
+
+def controls_clip(parts, tempo=120.0, resolution=None):
+    if resolution is None:
+        resolution = tempo_resolution(220, 120, tempo)
+    out = pretty_midi.PrettyMIDI(initial_tempo=tempo, resolution=resolution)
     out.instruments.extend(p for p in parts if p.notes)
     if not any(p.name == "melody" for p in out.instruments):
         raise ValueError("melody has no notes in the selected clip")
@@ -120,7 +130,7 @@ def _clip_events(events, start, end):
 
 
 def source_clip(pm, start, length, exclude=()):
-    out = pretty_midi.PrettyMIDI(initial_tempo=song_tempo(pm))
+    out = pretty_midi.PrettyMIDI(initial_tempo=song_tempo(pm), resolution=pm.resolution)
     for inst in pm.instruments:
         if inst in exclude:
             continue

@@ -1,14 +1,21 @@
 import io
+import json
 import unittest
+from collections import deque
+from concurrent.futures import Future
 from functools import partial
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import pretty_midi
+import torch
+from test_transfer_controls import late_note_model
 from werkzeug.exceptions import BadRequest
 
 from mst import studio
 from mst.instruments import DRUMS
+from mst.melody import song_tempo
 
 
 def upload(*tracks, tempo=120):
@@ -33,6 +40,30 @@ def rhythm(program, start=0):
 
 
 class StudioTests(unittest.TestCase):
+    @unittest.skipUnless(studio.SOUNDFONT.is_file(), 'requires local studio soundfont')
+    def test_downloads_keep_source_tempo_in_preset_and_layered_modes(self):
+        task = Future()
+        with torch.random.fork_rng(devices=[]):
+            task.set_result(late_note_model(5, [30]))
+        client = studio.app.test_client()
+        directory = TemporaryDirectory()
+        with directory, patch.object(studio, 'media', directory), patch.object(studio, 'model', task), \
+                patch.object(studio, 'clips', deque()):
+            for route, reference in (('preview', False), ('generate', False), ('generate', True)):
+                data = {'bars': '2', 'source': upload(melody(end=16 / 3), tempo=90), 'genre': 'rock'}
+                if reference:
+                    data['reference'] = upload(rhythm(30))
+                response = client.post('/api/' + route, headers={'X-Studio': '1'}, data=data)
+                if route == 'preview':
+                    clip = response.get_json()
+                else:
+                    clip = json.loads(response.data.splitlines()[-1])['clip']
+                with client.get(clip['url'] + '.mid') as download:
+                    pm = pretty_midi.PrettyMIDI(io.BytesIO(download.data))
+                self.assertAlmostEqual(song_tempo(pm), 90, places=3)
+                self.assertAlmostEqual(pm.get_end_time() * song_tempo(pm) / 60, 8)
+                self.assertEqual([part.program for part in pm.instruments], [0] if route == 'preview' else [29, 30])
+
     def test_slow_song_limit_applies_to_available_excerpt(self):
         for start, onset in ((0, 0), (48, 49)):
             data = {'bars': '8', 'source': upload(melody(onset, start + 10), tempo=50)}

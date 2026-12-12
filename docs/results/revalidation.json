@@ -56,6 +56,7 @@
     "XMIDI_warm_classical_5QN0KBUX.midi",
     "XMIDI_romantic_country_G7CNJDTZ.midi"
   ],
-  "cache_version": 2,
-  "loss_weighting": "non-padding target tokens"
+  "cache_version": 3,
+  "loss_weighting": "non-padding target tokens",
+  "rolls_sha256": "e06aa03786c1d6af4dc2d416efa68087e49a76b97cd868a7ac113d2459a2e1c0"
 }

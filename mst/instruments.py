@@ -1,3 +1,5 @@
+from collections import Counter
+
 DRUMS = 128
 BASS_FAMILY = range(32, 40)
 
@@ -42,7 +44,13 @@ def palette(genre, lead, bass=None):
     return [p for p in GENRES[genre]["palette"] if p not in blocked]
 
 
+def program_counts(pm):
+    counts = Counter()
+    for part in pm.instruments:
+        counts[DRUMS if part.is_drum else int(part.program)] += len(part.notes)
+    return counts
+
+
 def reference_palette(pm, lead, bass=None, min_notes=8):
     blocked = {lead} | ({bass, *BASS_FAMILY} if bass is not None else set())
-    found = {DRUMS if i.is_drum else int(i.program) for i in pm.instruments if len(i.notes) >= min_notes}
-    return sorted(found - blocked)
+    return sorted(p for p, count in program_counts(pm).items() if count >= min_notes and p not in blocked)

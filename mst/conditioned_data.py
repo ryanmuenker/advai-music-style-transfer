@@ -1,6 +1,8 @@
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import BadZipFile
 
 import numpy as np
 import pretty_midi
@@ -11,10 +13,11 @@ from anticipation.convert import compound_to_events, midi_to_compound
 from anticipation.vocab import ANTICIPATE, AUTOREGRESS, CONTROL_OFFSET, NOTE_OFFSET, REST, SEPARATOR, TIME_OFFSET
 from torch.utils.data import Dataset
 
+from mst.benchmark import digest
 from mst.encoder import load as load_encoder
-from mst.rolls import BAR, STEPS_PER_BEAT, WINDOW, length_steps, window
+from mst.rolls import BAR, STEPS_PER_BEAT, WINDOW, window
 
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 EMB_STRIDE = 2 * BAR
 SPAN_SECONDS = 60
 
@@ -37,9 +40,20 @@ def song_events(path):
     return events, end_ticks, beats.astype(np.float32)
 
 
+def _active_starts(notes):
+    ends = np.empty(len(notes) + 1, dtype=notes.dtype)
+    ends[0] = 0
+    np.maximum.accumulate(notes[:, 1], out=ends[1:])
+    starts = np.arange(0, int(ends[-1]) - WINDOW + 1, EMB_STRIDE)
+    counts = np.searchsorted(notes[:, 0], starts + WINDOW)
+    return starts[ends[counts] > starts]
+
+
 @torch.no_grad()
-def embed_windows(encoder, notes, device, batch=64):
-    starts = np.arange(0, length_steps(notes) - WINDOW + 1, EMB_STRIDE)
+def embed_windows(encoder, notes, device, batch=64, *, target=None):
+    starts = _active_starts(notes)
+    if not len(starts) or (target is not None and not _disjoint_events(*target, starts).any()):
+        return starts[:0], np.empty((0, 0), dtype=np.float32)
     out = []
     for i in range(0, len(starts), batch):
         x = torch.from_numpy(np.stack([window(notes, s) for s in starts[i:i + batch]])).to(device)
@@ -47,9 +61,30 @@ def embed_windows(encoder, notes, device, batch=64):
     return starts, np.concatenate(out)
 
 
+def _cache_metadata(rolls, encoder_path, split):
+    return dict(cache_version=CACHE_VERSION, requested_split=split or "",
+                encoder_sha256=digest(encoder_path), rolls_sha256=digest(rolls))
+
+
+def cache_matches(path, rolls, encoder_path, split=None):
+    if not Path(path).is_file():
+        return False
+    expected = _cache_metadata(rolls, encoder_path, split)
+    try:
+        cache = np.load(path)
+        if not isinstance(cache, np.lib.npyio.NpzFile):
+            return False
+        with cache:
+            return all(np.array_equal(cache[key], value) for key, value in expected.items())
+    except (OSError, EOFError, BadZipFile, KeyError, ValueError):
+        return False
+
+
 def build(rolls, midi_dir, encoder_path, out, split=None):
+    metadata = _cache_metadata(rolls, encoder_path, split)
     device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
-    d = dict(np.load(rolls))
+    with np.load(rolls) as cache:
+        d = dict(cache)
     names = d["name"]
     paths = d.get("path", names)
     indices = range(len(names)) if split is None else np.flatnonzero(d["split"] == split)
@@ -63,7 +98,9 @@ def build(rolls, midi_dir, encoder_path, out, split=None):
         if p is None:
             continue
         notes = d["notes"][d["offsets"][j]:d["offsets"][j + 1]]
-        s, e = embed_windows(encoder, notes, device)
+        s, e = embed_windows(encoder, notes, device, target=p)
+        if not len(s):
+            continue
         keep.append(j)
         events.append(p[0])
         end_ticks.append(p[1])
@@ -74,14 +111,22 @@ def build(rolls, midi_dir, encoder_path, out, split=None):
     def offsets(parts):
         return np.cumsum([0] + [len(x) for x in parts])
 
-    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    if not keep:
+        raise ValueError("No songs have an active style window and a disjoint target")
+    out = Path(out) if str(out).endswith(".npz") else Path(f"{out}.npz")
+    out.parent.mkdir(parents=True, exist_ok=True)
     keep = np.array(keep)
-    np.savez(out, cache_version=CACHE_VERSION, events=np.concatenate(events), event_offsets=offsets(events),
-             end_ticks=np.concatenate(end_ticks),
-             beats=np.concatenate(beats), beat_offsets=offsets(beats),
-             win_starts=np.concatenate(starts), embs=np.concatenate(embs), win_offsets=offsets(starts),
-             name=names[keep], path=paths[keep], genre=d["genre"][keep], split=d["split"][keep])
-    print(f"{len(keep)}/{len(names)} songs -> {out}")
+    with TemporaryDirectory(dir=out.parent) as tmp:
+        staged = Path(tmp) / out.name
+        np.savez(staged, **metadata, events=np.concatenate(events), event_offsets=offsets(events),
+                 end_ticks=np.concatenate(end_ticks),
+                 beats=np.concatenate(beats), beat_offsets=offsets(beats),
+                 win_starts=np.concatenate(starts), embs=np.concatenate(embs), win_offsets=offsets(starts),
+                 name=names[keep], path=paths[keep], genre=d["genre"][keep], split=d["split"][keep])
+        if metadata != _cache_metadata(rolls, encoder_path, split):
+            raise RuntimeError("Encoder or rolls changed while building the conditioning cache; rebuild it")
+        staged.replace(out)
+    print(f"{len(keep)}/{len(indices)} songs -> {out}")
 
 
 def _event_steps(on, off, beats):
@@ -89,6 +134,12 @@ def _event_steps(on, off, beats):
     start = np.interp(on / TIME_RESOLUTION, beats, grid)
     end = np.interp(off / TIME_RESOLUTION, beats, grid)
     return start, np.maximum(np.rint(start) + 1, end)
+
+
+def _disjoint_events(events, end_ticks, beats, starts):
+    on, off = _event_steps(events[:, 0] - TIME_OFFSET, end_ticks, beats)
+    after = on >= starts[0] + WINDOW
+    return after if after.any() else off <= starts[-1]
 
 
 class ConditionedDataset(Dataset):
@@ -162,10 +213,7 @@ class ConditionedDataset(Dataset):
         starts = self._part("win_starts", "win_offsets", j)
         seq, far = self._target(events, end_ticks, beats, starts, rng)
         if not len(far):
-            on, off = _event_steps(events[:, 0] - TIME_OFFSET, end_ticks, beats)
-            eligible = on >= starts[0] + WINDOW
-            if not eligible.any():
-                eligible = off <= starts[-1]
+            eligible = _disjoint_events(events, end_ticks, beats, starts)
             if not eligible.any():
                 raise ValueError(f"Song {j} has no disjoint target and style window")
             seq, far = self._target(events[eligible], end_ticks[eligible], beats, starts, rng)

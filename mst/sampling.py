@@ -89,7 +89,7 @@ def generate(model, controls, length, allowed, top_p, schedule=None, then=None, 
             model.style = schedule(tick)
             cache = None
         tokens = history[consumed:] if cache is not None else history.copy()
-        time_slot = 1 if cache is not None else 0
+        time_slot = -consumed % 3 if cache is not None else 0
         tokens[time_slot::3] = [t - offset for t in tokens[time_slot::3]]
         if cache is None:
             tokens.insert(0, start)
@@ -100,20 +100,24 @@ def generate(model, controls, length, allowed, top_p, schedule=None, then=None, 
         if remaining <= 0:
             break
         stop = min(NOTE_OFFSET, DUR_OFFSET + remaining + 1)
-        duration = DUR_OFFSET + 1 + _draw(predict([onset])[DUR_OFFSET + 1:stop], top_p)
-        notes = predict([duration])[NOTE_OFFSET:REST + 1].float().cpu()
         programs = second if second is not None and onset + offset >= switch_ticks else first
-        notes[:-1].view(MAX_INSTR, MAX_PITCH)[programs] = -torch.inf
         if len(instruments) >= 15:
-            notes[:-1].view(MAX_INSTR, MAX_PITCH)[_program_mask(list(instruments))] = -torch.inf
-        if tick == onset + offset:
-            for previous in clock.at_tick:
-                notes[previous - NOTE_OFFSET] = -torch.inf
-        note = NOTE_OFFSET + _draw(notes, top_p)
+            programs = programs | _program_mask(list(instruments))
+        durations = predict([onset])[DUR_OFFSET:stop]
+        duration = DUR_OFFSET if programs.all() else DUR_OFFSET + _draw(durations, top_p)
+        if duration == DUR_OFFSET:
+            note = REST
+        else:
+            notes = predict([duration])[NOTE_OFFSET:REST].float().cpu()
+            notes.view(MAX_INSTR, MAX_PITCH)[programs] = -torch.inf
+            if tick == onset + offset:
+                for previous in clock.at_tick:
+                    notes[previous - NOTE_OFFSET] = -torch.inf
+            note = NOTE_OFFSET + _draw(notes, top_p)
         tick = onset + offset
         clock.record(tick, note)
         history.extend((tick, duration, note))
-        consumed = len(history) - 1
+        consumed = len(history) - (2 if note == REST else 1)
         if note != REST:
             instruments.add((note - NOTE_OFFSET) // MAX_PITCH)
             events.extend((tick, duration, note))

@@ -1,40 +1,119 @@
-from io import BytesIO
+from contextlib import redirect_stderr
+from io import BytesIO, StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
+import mido
 import pretty_midi
 import torch
 from anticipation.config import MAX_DUR, MAX_PITCH
 from anticipation.convert import events_to_compound, midi_to_events
 from anticipation.tokenize import extract_instruments
-from anticipation.vocab import DUR_OFFSET, NOTE_OFFSET, REST, VOCAB_SIZE
+from anticipation.vocab import ANOTE_OFFSET, AUTOREGRESS, CONTROL_OFFSET, DUR_OFFSET, NOTE_OFFSET, REST, VOCAB_SIZE
 from transformers import GPT2Config, GPT2LMHeadModel
 
-from mst.instruments import DRUMS
-from mst.melody import controls_clip, source_clip
+from mst import transfer
+from mst.instruments import DRUMS, reference_palette
+from mst.melody import controls_clip, song_tempo, source_clip
 from mst.sampling import generate
 from mst.transfer import arrange, arrange_layered
 
 
 @torch.no_grad()
 def late_note_model(onset, programs):
-    model = GPT2LMHeadModel(GPT2Config(n_layer=1, n_head=1, n_embd=4, n_positions=64, vocab_size=VOCAB_SIZE))
-    model.transformer.ln_f.weight.zero_()
-    model.transformer.ln_f.bias.fill_(1)
-    logits = model.lm_head.weight.zero_()[:, 0]
+    model = GPT2LMHeadModel(GPT2Config(n_layer=1, n_head=1, n_embd=4, n_positions=64, vocab_size=VOCAB_SIZE,
+                                      tie_word_embeddings=False))
+    for param in model.parameters():
+        param.zero_()
+    model.transformer.ln_f.bias[0] = 1
+    model.transformer.ln_f.weight[1] = 1
+    model.transformer.wte.weight[NOTE_OFFSET:REST + 1, 1] = 1
+    model.lm_head.weight[DUR_OFFSET - 1, 1] = 200
+    logits = model.lm_head.weight[:, 0]
     logits[onset] = 100
     logits[DUR_OFFSET - 1] = 50
-    logits[DUR_OFFSET] = 200
     logits[DUR_OFFSET + MAX_DUR - 1] = 150
     logits[DUR_OFFSET + 1] = 100
     for program in programs:
         logits[NOTE_OFFSET + MAX_PITCH * program + 40] = 100
-    logits[REST] = 50
+        model.transformer.wte.weight[ANOTE_OFFSET + MAX_PITCH * program + 40, 1] = 1
+    logits[REST] = 200
     return model.eval()
 
 
 class TransferControlTests(unittest.TestCase):
+    def test_cli_preserves_source_grid_and_short_controls(self):
+        with TemporaryDirectory() as tmp, torch.random.fork_rng(devices=[]):
+            for tempo, ppq in ((90, 480), (80, 330)):
+                source = pretty_midi.PrettyMIDI(initial_tempo=tempo, resolution=ppq)
+                part = pretty_midi.Instrument(0, name="melody")
+                part.notes = [pretty_midi.Note(90, 72, 0, 32 * 60 / tempo),
+                              pretty_midi.Note(71, 65, 100 / 440, 101 / 440)]
+                source.instruments.append(part)
+                path = Path(tmp) / f"song{tempo}.mid"
+                source.write(path)
+                original = pretty_midi.PrettyMIDI(str(path))
+                expected = [(n.pitch, n.velocity, n.start, n.end) for n in original.instruments[0].notes]
+                args = ["mst.transfer", str(path), "--bars", "8", "--out", tmp]
+                with patch("sys.argv", args), patch.object(transfer, "load_model", return_value=late_note_model(5, [30])):
+                    transfer.main()
+                for name in ("source", "content", "controls_rock", "rock"):
+                    pm = pretty_midi.PrettyMIDI(str(path.with_suffix("") / f"{name}.mid"))
+                    self.assertAlmostEqual(song_tempo(pm), song_tempo(original), places=3)
+                    if name != "content":
+                        actual = [(n.pitch, n.velocity, n.start, n.end) for n in pm.instruments[0].notes]
+                        self.assertEqual(len(actual), 2)
+                        for found, wanted in zip(actual, expected):
+                            self.assertEqual(found[:2], wanted[:2])
+                            self.assertAlmostEqual(found[2], wanted[2], places=4)
+                            self.assertAlmostEqual(found[3], wanted[3], places=4)
+                        self.assertAlmostEqual(pm.get_end_time() * song_tempo(pm) / 60, 32, places=4)
+                self.assertEqual(pm.instruments[1].program, 30)
+
+    def test_cli_rejects_ignored_references_before_writing(self):
+        with TemporaryDirectory() as tmp:
+            for options, message in (
+                (["a.mid", "--no-palette"], "--no-palette"),
+                (["a.mid", "b.mid"], "--morph"),
+                (["a.mid", "--reference", "b.mid"], "--morph"),
+                (["a.mid", "b.mid", "c.mid"], "at most two"),
+                (["a.mid", "b.mid", "--morph", "--blend", "0.5"], "--blend"),
+            ):
+                args = ["mst.transfer", "song.mid", "--out", tmp, "--reference", *options]
+                with patch("sys.argv", args), redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit) as exc:
+                    transfer.main()
+                self.assertEqual(exc.exception.code, 2)
+                self.assertIn(message, err.getvalue())
+                self.assertFalse(any(Path(tmp).iterdir()))
+
+    def test_layer_order_and_eligibility_sum_tracks_by_program(self):
+        pm = pretty_midi.PrettyMIDI()
+        for program, count in ((25, 40), (0, 20), (25, 8), (24, 4), (24, 4), (DRUMS, 8)):
+            part = pretty_midi.Instrument(0 if program == DRUMS else program, is_drum=program == DRUMS)
+            part.notes = [pretty_midi.Note(90, 50, i, i + 1) for i in range(count)]
+            pm.instruments.append(part)
+        self.assertEqual(transfer.layer_order(pm, reference_palette(pm, 29)), [DRUMS, 25, 0, 24])
+
+    def test_absolute_onsets_do_not_wrap_into_control_tokens(self):
+        for offset in (0, CONTROL_OFFSET):
+            events = [offset + t for t in (28000, DUR_OFFSET + 50, NOTE_OFFSET + 60)]
+            track = mido.MidiTrack([mido.MetaMessage("end_of_track")])
+            result = transfer._arrangement(mido.MidiFile(tracks=[track]), [], events)
+            note, = pretty_midi.PrettyMIDI(mido_object=result).instruments[0].notes
+            self.assertEqual((note.start, note.end), (280, 280.5))
+
+    def test_zero_duration_draw_feeds_a_rest_and_no_sounded_note(self):
+        with torch.random.fork_rng(devices=[]), torch.no_grad():
+            model = late_note_model(0, [0])
+            model.lm_head.weight[DUR_OFFSET, 0] = 200
+            model.lm_head.weight[REST, 0] = 0
+            inputs = []
+            model.register_forward_pre_hook(lambda module, args: inputs.extend(args[0][0].tolist()))
+            self.assertEqual(generate(model, [], 1, [0], .95), [])
+            self.assertEqual(inputs, [AUTOREGRESS, 0, DUR_OFFSET, REST])
+
     def test_source_keeps_active_and_in_clip_performance_events(self):
         pm = pretty_midi.PrettyMIDI()
         lead = pretty_midi.Instrument(0)

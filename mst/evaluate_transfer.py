@@ -1,4 +1,5 @@
 import argparse
+import gc
 import json
 import re
 import shutil
@@ -12,14 +13,14 @@ import torch
 from filelock import FileLock, Timeout
 
 from mst.benchmark import clip_hashes, digest, plan_pairs, provenance, publish, reusable, write_json, write_text
-from mst.conditioned import StyledLM
+from mst.conditioned import StyledLM, checkpoint_dir
 from mst.encoder import load as load_encoder
 from mst.encoder_data import WindowDataset
 from mst.evaluate_encoder import handcrafted
 from mst.g2g import busiest_window, write_midi
 from mst.instruments import GENRES, palette, reference_palette
 from mst.melody import (bars_to_seconds, clip_part, controls_clip, default_start, find_bass, find_melody,
-                        song_tempo, source_clip)
+                        song_tempo, source_clip, tempo_resolution)
 from mst.metrics import content_scores
 from mst.rolls import BAR, WINDOW, scoring_roll
 from mst.transfer import BASE_MODEL, arrange, arrange_layered, layer_order, load_model
@@ -74,7 +75,10 @@ def pick_references(rolls, midi_dir, genres, per_genre):
 
 
 def retime(pm, tempo):
-    out = pretty_midi.PrettyMIDI(initial_tempo=tempo)
+    source_tempo = song_tempo(pm)
+    if source_tempo == tempo:
+        return pm
+    out = pretty_midi.PrettyMIDI(initial_tempo=tempo, resolution=tempo_resolution(pm.resolution, source_tempo, tempo))
     out.instruments = pm.instruments
     return out
 
@@ -98,7 +102,7 @@ def _prepare(out, inputs):
     source_clip(pm, start, length, exclude=[melody]).write(str(out / "content.mid"))
     parts = [clip_part(melody.notes, start, length, lead, "melody"),
              clip_part(find_bass(pm, melody), start, length, bass_program, "bass")]
-    controls_clip(parts).write(str(out / "controls.mid"))
+    controls_clip(parts, song_tempo(pm), pm.resolution).write(str(out / "controls.mid"))
     ref = pretty_midi.PrettyMIDI(reference)
     ref_len = bars_to_seconds(ref, bars)
     source_clip(ref, busiest_window(ref, ref_len), ref_len).write(str(out / "style.mid"))
@@ -139,16 +143,15 @@ def rerank(pairs, encoder_path):
 
 
 def generate(pairs, systems, conditioned_path, encoder_path, seed, top_p):
-    loaded = {}
-    failures = []
-    adapter = Path(conditioned_path)
-    weights = None
-    for system in systems:
+    groups = {}
+    adapter = None
+    for system in dict.fromkeys(systems):
         spec = AMT_SYSTEMS[system]
-        settings = dict(sampler="bounded-v3", seed=spec.get("seed", seed), top_p=top_p, model=BASE_MODEL,
+        settings = dict(sampler="bounded-v4", seed=spec.get("seed", seed), top_p=top_p, model=BASE_MODEL,
                         palette=spec["palette"])
         if spec["model"] == "conditioned":
-            if weights is None:
+            if adapter is None:
+                adapter = checkpoint_dir(conditioned_path)
                 weights = {p: digest(adapter / p) for p in
                            ("config.json", "style.pt", "adapter/adapter_config.json", "adapter/adapter_model.safetensors")}
             settings["model"] = weights
@@ -159,17 +162,26 @@ def generate(pairs, systems, conditioned_path, encoder_path, seed, top_p):
                 todo.append((d, meta))
             elif system == "layered":
                 (d / "layers.pt").unlink(missing_ok=True)
-        if not todo:
-            continue
-        key = spec["model"]
-        if key not in loaded:
-            loaded.clear()
-            loaded[key] = load_model(BASE_MODEL if key == "base" else conditioned_path)
-        model = loaded[key]
+        if todo:
+            groups.setdefault(spec["model"], []).append((system, settings, todo))
+
+    failures = []
+    for key, jobs in groups.items():
+        failures.extend(_generate_group(BASE_MODEL if key == "base" else adapter, jobs, encoder_path))
+        gc.collect()
+    return failures
+
+
+def _generate_group(model_path, jobs, encoder_path):
+    model = load_model(model_path)
+    failures = []
+    for system, settings, todo in jobs:
+        spec = AMT_SYSTEMS[system]
+        top_p = settings["top_p"]
         encoder = load_encoder(encoder_path, model.device)[0] if spec["style"] else None
         for d, meta in todo:
             lm = model
-            if key == "conditioned":
+            if spec["model"] == "conditioned":
                 lm = StyledLM(model, embed_clip(d / "style.mid", encoder, model.device) if spec["style"] else None)
             bass = GENRES[meta["genre"]]["bass"]
             if bass not in meta["control_programs"]:
@@ -217,12 +229,13 @@ def run_g2g(pairs):
             continue
         try:
             content = pretty_midi.PrettyMIDI(str(d / "content.mid"))
-            raw = transfer(content, pretty_midi.PrettyMIDI(str(d / "style.mid")))
-            output = merged_arrangement(meta, meta["genre"], raw)
-            scores = content_scores(pretty_midi.PrettyMIDI(str(d / "source.mid")), output, content, [meta["lead"]])
+            raw = transfer(content, pretty_midi.PrettyMIDI(d / "style.mid"), bars=meta["bars"])
+            output = merged_arrangement(d, meta, meta["genre"], raw)
             write_midi(raw, d / "g2g_raw.mid")
-            write_json(d / "g2g_metrics.json", scores)
             publish(path, settings, lambda stage: output.write(str(stage)))
+            scores = content_scores(pretty_midi.PrettyMIDI(d / "source.mid"), pretty_midi.PrettyMIDI(path),
+                                    content, [meta["lead"]])
+            write_json(d / "g2g_metrics.json", scores)
         except (RuntimeError, ValueError, OverflowError) as e:
             failures.append(dict(pair=d.name, system="g2g", reason=str(e)))
             print(f"{d.name} g2g failed: {e}", flush=True)

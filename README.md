@@ -18,7 +18,7 @@ The encoder recovered a disjoint window of the same XMIDI song after transpositi
 
 ## Live studio
 
-After the setup below, run `.venv/bin/python -m mst.studio` from the project root and open [Reband](http://127.0.0.1:7860). The model loads once. After the first download, set `HF_HUB_OFFLINE=1` to present offline.
+After the setup below, run `.venv/bin/python -m mst.studio` from the project root and open [the studio](http://127.0.0.1:7860). The model loads once. After the first download, set `HF_HUB_OFFLINE=1` to present offline.
 
 Shuffle a POP909 song or upload a MIDI, choose 2, 4 or 8 bars and press **Generate**. Reference tracks use one pass per instrument; **Quick** presets use one pass total. Uploading a target MIDI replaces the accompaniment palette and keeps the selected genre's lead and bass voicing. The studio shows progress and accepts **Stop** between events, with a two-minute sampling limit. Play or download each side as WAV or MIDI before closing the server. **Examples** plays the archived recordings without generating anything.
 
@@ -38,7 +38,9 @@ python -m mst.transfer song.mid --genre rock --reference reference.mid --bars 8 
 python -m mst.transfer song.mid --genre rock --reference first.mid second.mid --morph --distinct-only --bars 8 --render
 ```
 
-A single reference with the pretrained model triggers layered generation. `--genre` selects the voicing of the fixed lead and bass; omitting `--reference` uses the hand-written genre palette. Outputs are under `outputs/<song>/`. A multi-track MIDI with a clear melody works best; set `--melody-track` explicitly when detection is ambiguous. With a trained checkpoint, use `--model checkpoints/amt-style --encoder checkpoints/style_encoder_subset.pt --reference ref.mid --no-palette` to isolate the learned signal.
+A single reference with the pretrained model triggers layered generation. Two references require `--morph`. To let the pretrained model choose instruments freely, use `--no-palette` without references. With a trained checkpoint, use `--model checkpoints/amt-style --encoder checkpoints/style_encoder_subset.pt --reference ref.mid --no-palette` to isolate the learned signal.
+
+`--genre` selects the voicing of the fixed lead and bass. Outputs under `outputs/<song>/` use the source's initial tempo, as do studio downloads. A multi-track MIDI with a clear melody works best; set `--melody-track` explicitly when detection is ambiguous.
 
 ## Reproduce the experiments
 
@@ -56,7 +58,7 @@ python -m mst.conditioned_data --rolls data/rolls/xmidi_subset.npz --midi-dir da
 python -m mst.train_conditioned --data data/conditioned/xmidi_subset.npz --out checkpoints/amt-style --seq-len 512 --steps 500 --stop-step 400 --batch 1 --grad-accum 4 --lr 1e-4 --eval-every 50 --eval-batches 30 --workers 0
 ```
 
-`--stop-step 400` preserves the 500-step learning-rate schedule and writes `step-400/` separately from the best-validation checkpoint. The original weights predate the sampling corrections. New training is stochastic; use the archived evidence for reported numbers. The 7-channel encoder and loss are in `mst/encoder.py`; `mst/conditioned.py` implements the additive projector and LoRA adapters. Colab alternatives are in [`notebooks/`](notebooks/).
+`--stop-step 400` preserves the 500-step learning-rate schedule and writes `step-400/` separately from the best-validation checkpoint. Keep the entire checkpoint directory when copying it: each saved version includes both the adapter and style projection. The original weights predate the sampling and gradient-weighting corrections. Use the archived evidence for reported numbers. Colab alternatives are in [`notebooks/`](notebooks/).
 
 ```bash
 s1=data/raw/pop909/POP909/001/001.mid
@@ -73,7 +75,7 @@ We kept the original clips in `outputs/review` to match the archived service res
 
 ## Rebuild the report
 
-The archived metrics and figures are sufficient to rebuild the report **without training or GPU access**. Install Pandoc and XeLaTeX. From the repository root:
+The archived metrics and figures are sufficient to rebuild the report **without training or GPU access**. The exporter checks the eight-bar input clips, generation settings and MIDI hashes against the archived experiment. Keep new runs separate from the published figures and timing audit. Install Pandoc and XeLaTeX. From the repository root:
 
 ```bash
 python scripts/build_report.py

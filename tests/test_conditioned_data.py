@@ -7,7 +7,9 @@ import pretty_midi
 from anticipation.config import MAX_DUR, TIME_RESOLUTION
 from anticipation.vocab import DUR_OFFSET, NOTE_OFFSET, TIME_OFFSET
 
-from mst.conditioned_data import CACHE_VERSION, ConditionedDataset, song_events
+from mst.conditioned_data import CACHE_VERSION, ConditionedDataset, build, cache_matches, embed_windows, song_events
+from mst.encoder import StyleEncoder, save
+from mst.rolls import song_notes
 
 
 class ConditionedDataTests(unittest.TestCase):
@@ -25,6 +27,60 @@ class ConditionedDataTests(unittest.TestCase):
                  beats=np.tile(beats, songs), beat_offsets=offsets * len(beats), win_starts=np.tile(starts, songs),
                  win_offsets=offsets * len(starts), embs=[(song, start) for song in range(songs) for start in starts])
         return path
+
+    def test_active_windows_include_sustains_but_exclude_silent_boundaries(self):
+        notes = np.array([(160, 224, 60, 2), (384, 512, 64, 2)], dtype=np.int32)
+        starts, peaks = embed_windows(lambda x: x.amax(dim=(1, 2, 3)), notes, "cpu", batch=3)
+        np.testing.assert_array_equal(starts, [64, 96, 128, 160, 192, 288, 320, 352, 384])
+        np.testing.assert_array_equal(peaks, [1, 1, 1, 1, 0.5, 1, 1, 1, 1])
+
+    def test_cache_skips_songs_without_disjoint_activity_and_tracks_inputs(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rolls, encoder, data = root / "rolls.npz", root / "encoder.pt", root / "data.npz"
+            names = ["ending.mid", "held.mid"]
+            notes = []
+            for name in names:
+                midi = pretty_midi.PrettyMIDI()
+                track = pretty_midi.Instrument(0)
+                track.notes.extend(pretty_midi.Note(80, 60 + i % 12, 39 + i / 100, 39 + (i + 1) / 100)
+                                   for i in range(100))
+                if name == "held.mid":
+                    track.notes.append(pretty_midi.Note(80, 50, 20, 40))
+                midi.instruments.append(track)
+                midi.write(str(root / name))
+                notes.append(song_notes(midi))
+            np.savez(rolls, notes=np.concatenate(notes), offsets=[0, len(notes[0]), sum(map(len, notes))],
+                     genre=[0, 0], name=names, split=["test", "valid"])
+            save(StyleEncoder(width=1, style_dim=4), encoder)
+            build(rolls, root, encoder, data)
+            self.assertTrue(cache_matches(data, rolls, encoder))
+            self.assertFalse(cache_matches(data, rolls, encoder, split="valid"))
+            ds = ConditionedDataset(data, "valid", 16, seed=0)
+            np.testing.assert_array_equal(ds.d["name"], ["held.mid"])
+            np.testing.assert_array_equal(ds.d["win_starts"], [64, 96, 128, 160, 192])
+            self.assertGreaterEqual(ds[0][1][3].item(), NOTE_OFFSET + 60)
+            with self.assertRaisesRegex(ValueError, "disjoint"):
+                build(rolls, root, encoder, data, split="test")
+            self.assertTrue(cache_matches(data, rolls, encoder))
+            saved = encoder.read_bytes()
+            encoder.write_bytes(saved[:-1] + bytes([saved[-1] ^ 1]))
+            self.assertFalse(cache_matches(data, rolls, encoder))
+            encoder.write_bytes(saved)
+            with rolls.open("ab") as stream:
+                stream.write(b"changed")
+            self.assertFalse(cache_matches(data, rolls, encoder))
+
+    def test_unusable_cache_is_not_reused(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cache.npz"
+            source = Path(tmp) / "input"
+            source.write_bytes(b"input")
+            self.assertFalse(cache_matches(path, source, source))
+            np.savez(path, cache_version=CACHE_VERSION)
+            self.assertFalse(cache_matches(path, source, source))
+            path.write_bytes(b"PK\x03\x04")
+            self.assertFalse(cache_matches(path, source, source))
 
     def test_cache_preserves_original_note_end_beyond_duration_vocabulary(self):
         with TemporaryDirectory() as tmp:

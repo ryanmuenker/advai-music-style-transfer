@@ -1,5 +1,6 @@
 """Export both final reports from the archived metrics and figures (no model required)."""
 
+import hashlib
 import json
 import re
 import shutil
@@ -35,9 +36,55 @@ def table(headers, rows):
                       *(line(cells) for cells in rows)])
 
 
+def _archive_hash(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def _verify_generation(pair, system, generation, data, audit):
+    if system == "g2g":
+        expected = dict(sampler="external", model="v01_drums", temperature=0.6)
+    else:
+        adapted = system in ("ours", "ours_no_style")
+        expected = dict(sampler="bounded-v2" if adapted else "bounded", top_p=0.95, seed=0,
+                        palette={"amt_palette": "genre", "layered": "layered", "ref_s0": "reference",
+                                 "ref_rerank": "reference"}.get(system))
+        if adapted:
+            expected.update(model={"style.pt": audit["adapter_sha256"],
+                                   "adapter/adapter_model.safetensors": audit["lora_sha256"],
+                                   "config.json": "7c67241724484716f03b9c2e02b4fa5744cde9383017a96f7c7787e59cb8c8d0",
+                                   "adapter/adapter_config.json": "c99b1eb83df4b38cf5b1760e280513488f71bacf35b3ddc0f690fb8a7dc2112b"},
+                            encoder_sha256=audit["encoder_sha256"] if system == "ours" else None)
+        else:
+            expected["model"] = "stanford-crfm/music-small-800k"
+        if system == "ref_rerank":
+            selection = generation.get("selection", {})
+            candidates = selection.get("candidates", [])
+            similarities = selection.get("similarities", [])
+            chosen = selection.get("chosen")
+            if (len(candidates) != 3 or len(similarities) != 3 or chosen != similarities.index(max(similarities))
+                    or candidates[chosen] != generation.get("midi_sha256")
+                    or selection.get("encoder_sha256") != audit["encoder_sha256"]
+                    or selection.get("exclude") != data["inputs"][pair]["lead"]):
+                raise ValueError(f"{pair}: reranking and scoring settings differ")
+            expected["seed"] = chosen
+    for key, value in expected.items():
+        if key not in generation or generation[key] != value:
+            raise ValueError(f"{pair}: {system} {key} differs from the reported experiment")
+
+
 def transfer_fields(data):
     if data.get("failures"):
         raise ValueError("Incomplete benchmark; resolve recorded failures before export")
+    audit = load("results/revalidation.json")
+    if data.get("scoring_encoder_sha256") != audit["encoder_sha256"]:
+        raise ValueError("Scoring encoder differs from the evaluated checkpoint")
+    inputs = data["inputs"]
+    if any(meta.get("bars") != 8 for meta in inputs.values()):
+        raise ValueError("The reported experiment requires eight bars")
+    if _archive_hash(inputs) != "a5b20ed282d51543d427d2359dea7b679269fcfa935314744193867111ede438":
+        raise ValueError("Source, reference or prepared clip metadata differs from the archived experiment")
+    if set(data["references"]) != {meta["reference"] for meta in inputs.values()}:
+        raise ValueError("References do not match the archived inputs")
     refs = {Path(path).stem for path in data["references"]}
     if len(refs) != 4:
         raise ValueError("The final benchmark requires four distinct reference files.")
@@ -48,17 +95,9 @@ def transfer_fields(data):
         system, pair = row["system"], row["pair"]
         if system in rows:
             generation = row.get("generation", {})
-            samplers = {"external"} if system == "g2g" else {"bounded", "bounded-v2", "bounded-v3"}
-            if system in ("ours", "ours_no_style"):
-                samplers = {"bounded-v2", "bounded-v3"}
-            if generation.get("sampler") not in samplers or not generation.get("midi_sha256"):
-                raise ValueError(f"{pair}: unknown or incompatible generation record for {system}")
-            if system == "ref_rerank":
-                selection = generation.get("selection", {})
-                if (selection.get("encoder_sha256") != data["scoring_encoder_sha256"]
-                        or selection.get("chosen") != generation.get("seed")
-                        or selection.get("exclude") != data["inputs"][pair]["lead"]):
-                    raise ValueError(f"{pair}: reranking and scoring settings differ")
+            if pair not in inputs or row["genre"] != inputs[pair]["genre"]:
+                raise ValueError(f"{pair}: unexpected pair or genre")
+            _verify_generation(pair, system, generation, data, audit)
             if pair in rows[system]:
                 raise ValueError(f"Duplicate {system} result for {pair}")
             rows[system][pair] = row
@@ -67,6 +106,11 @@ def transfer_fields(data):
         if indexed.keys() != expected:
             raise ValueError(f"{system}: final pair IDs do not match benchmark; "
                              f"missing={sorted(expected - indexed.keys())}, extra={sorted(indexed.keys() - expected)}")
+
+    recordings = sorted((pair, system, row["generation"].get("midi_sha256"))
+                        for system, indexed in rows.items() for pair, row in indexed.items())
+    if _archive_hash(recordings) != "9307dc048430f35556e124ea36005c144a30b9885c753562b845d5a1257036e7":
+        raise ValueError("Arrangements differ from the recordings used for the timing audit and figures")
 
     pilot = load("results/pilot.json")
     original = {s: {r["pair"]: r for r in pilot["rows"] if r["system"] == s} for s in MAIN}

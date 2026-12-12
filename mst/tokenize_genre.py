@@ -28,6 +28,14 @@ def to_compound(job):
     return job
 
 
+def _genre_subset(paths, root, genre, limit):
+    files = [p for p in paths if p.suffix.lower() in {".mid", ".midi"} and genre_of(p) == genre]
+    files.sort(key=lambda p: p.relative_to(root).as_posix())
+    random.Random(0).shuffle(files)
+    del files[limit:]
+    return files
+
+
 def main():
     ap = argparse.ArgumentParser(description="Tokenize one XMIDI genre for Anticipatory Music Transformer fine-tuning")
     ap.add_argument("xmidi_dir")
@@ -38,11 +46,9 @@ def main():
     args = ap.parse_args()
 
     root = Path(args.xmidi_dir)
-    files = [p for p in root.rglob("*") if p.suffix.lower() in {".mid", ".midi"} and genre_of(p) == args.genre]
+    files = _genre_subset(root.rglob("*"), root, args.genre, args.max_files)
     if not files:
         raise SystemExit(f"no XMIDI files for genre {args.genre!r} in {args.xmidi_dir}")
-    random.Random(0).shuffle(files)
-    files = files[:args.max_files]
 
     out = Path(args.out) / args.genre
     compound_dir = out / "compound"
