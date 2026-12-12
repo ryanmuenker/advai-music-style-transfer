@@ -4,7 +4,9 @@ from pathlib import Path
 
 import pretty_midi
 import requests
+from google.protobuf.message import DecodeError
 
+from mst.g2g import write_midi
 from mst.vendor.music_pb2 import NoteSequence
 
 API = "https://indexweb.enst.fr:5000/api/v1/style_transfer/{model}/"
@@ -41,14 +43,21 @@ def transfer(content_pm, style_pm, model="v01_drums", temperature=0.6, retries=3
     files = {"content_input": to_sequence(content_pm).SerializeToString(),
              "style_input": to_sequence(style_pm).SerializeToString()}
     for attempt in range(retries):
-        r = requests.post(API.format(model=model), files=files,
-                          data={"sample": "true", "softmax_temperature": str(temperature)}, timeout=180)
+        try:
+            r = requests.post(API.format(model=model), files=files,
+                              data={"sample": "true", "softmax_temperature": str(temperature)}, timeout=180)
+        except requests.RequestException as exc:
+            raise RuntimeError(f"Groove2Groove request failed: {exc}") from exc
         if r.status_code == 429:
-            time.sleep(20 * (attempt + 1))
+            if attempt + 1 < retries:
+                time.sleep(20 * (attempt + 1))
             continue
         if r.status_code != 200:
             raise RuntimeError(f"Groove2Groove API {r.status_code}: {r.text[:200]}")
-        return to_midi(NoteSequence.FromString(r.content))
+        try:
+            return to_midi(NoteSequence.FromString(r.content))
+        except (DecodeError, ValueError) as exc:
+            raise RuntimeError(f"Invalid Groove2Groove response: {exc}") from exc
     raise RuntimeError("Groove2Groove API rate limit")
 
 
@@ -59,7 +68,7 @@ def main():
     args = ap.parse_args()
     d = Path(args.pair_dir)
     out = transfer(pretty_midi.PrettyMIDI(str(d / "content.mid")), pretty_midi.PrettyMIDI(str(d / "style.mid")), args.model)
-    out.write(str(d / "g2g_raw.mid"))
+    write_midi(out, d / "g2g_raw.mid")
     print(d / "g2g_raw.mid", [(i.program, i.is_drum, len(i.notes)) for i in out.instruments])
 
 

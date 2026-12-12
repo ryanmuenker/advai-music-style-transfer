@@ -1,12 +1,24 @@
 import argparse
 import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import pretty_midi
 
 from mst.instruments import GENRES
 from mst.melody import bars_to_seconds, clip_part, default_start, find_melody, source_clip
 from mst.metrics import content_scores
+
+
+def write_midi(pm, path):
+    path = Path(path)
+    tmp = NamedTemporaryFile(dir=path.parent, delete=False)
+    try:
+        with tmp:
+            pm.write(tmp)
+        Path(tmp.name).replace(path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
 
 
 def busiest_window(pm, length):
@@ -23,15 +35,16 @@ def prepare(args):
     length = bars_to_seconds(song, args.bars)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    source_clip(song, start, length).write(str(out / "source.mid"))
-    source_clip(song, start, length, exclude=[melody]).write(str(out / "content.mid"))
+    write_midi(source_clip(song, start, length), out / "source.mid")
+    write_midi(source_clip(song, start, length, exclude=[melody]), out / "content.mid")
 
     ref = pretty_midi.PrettyMIDI(args.reference)
     ref_len = bars_to_seconds(ref, args.bars)
     ref_start = args.ref_start if args.ref_start is not None else busiest_window(ref, ref_len)
-    source_clip(ref, ref_start, ref_len).write(str(out / "style.mid"))
+    write_midi(source_clip(ref, ref_start, ref_len), out / "style.mid")
 
     meta = {"song": args.song, "reference": args.reference, "melody_track": melody.name,
+            "melody_index": song.instruments.index(melody),
             "start": start, "length": length, "ref_start": ref_start, "bars": args.bars}
     (out / "pair.json").write_text(json.dumps(meta, indent=2))
     print(json.dumps(meta))
@@ -41,7 +54,9 @@ def merge(args):
     pair_dir = Path(args.pair_dir)
     meta = json.loads((pair_dir / "pair.json").read_text())
     song = pretty_midi.PrettyMIDI(meta["song"])
-    melody = find_melody(song, meta["melody_track"])
+    if "melody_index" not in meta:
+        raise ValueError("missing melody index; run mst.g2g prepare again before merging")
+    melody = song.instruments[meta["melody_index"]]
     lead = GENRES[args.genre]["lead"] if args.genre else melody.program
 
     raw = pretty_midi.PrettyMIDI(str(pair_dir / "g2g_raw.mid"))
@@ -55,9 +70,11 @@ def merge(args):
         part.notes = [pretty_midi.Note(n.velocity, n.pitch, n.start * stretch, n.end * stretch) for n in inst.notes]
         output.instruments.append(part)
     output.instruments.append(clip_part(melody.notes, meta["start"], meta["length"], lead, "melody"))
-    output.write(str(pair_dir / "g2g.mid"))
+    write_midi(output, pair_dir / "g2g.mid")
 
-    scores = content_scores(pretty_midi.PrettyMIDI(str(pair_dir / "source.mid")), output, meta["melody_track"], [lead])
+    source = pretty_midi.PrettyMIDI(str(pair_dir / "source.mid"))
+    content = pretty_midi.PrettyMIDI(str(pair_dir / "content.mid"))
+    scores = content_scores(source, pretty_midi.PrettyMIDI(str(pair_dir / "g2g.mid")), content, [lead])
     (pair_dir / "g2g_metrics.json").write_text(json.dumps(scores, indent=2))
     print(json.dumps(scores))
 
@@ -72,7 +89,7 @@ def main():
     p.add_argument("--bars", type=int, default=8)
     p.add_argument("--start", type=float)
     p.add_argument("--ref-start", type=float)
-    p.add_argument("--melody-track")
+    p.add_argument("--melody-track", help="track index or unique name; auto-detected if omitted")
     p.set_defaults(fn=prepare)
     m = sub.add_parser("merge", help="add the source melody back onto g2g_raw.mid and score it")
     m.add_argument("pair_dir")

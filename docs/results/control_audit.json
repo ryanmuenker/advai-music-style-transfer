@@ -1,0 +1,74 @@
+[
+  {
+    "pair": "001__XMIDI_exciting_rock_03UK2VCV",
+    "system": "ours",
+    "control_notes": 122,
+    "output_control_program_notes": 122,
+    "min_extra": 0,
+    "unmatched_pitch_onsets": 0,
+    "non_control_pitched": 0
+  },
+  {
+    "pair": "001__XMIDI_exciting_rock_03UK2VCV",
+    "system": "ours_no_style",
+    "control_notes": 122,
+    "output_control_program_notes": 122,
+    "min_extra": 0,
+    "unmatched_pitch_onsets": 0,
+    "non_control_pitched": 0
+  },
+  {
+    "pair": "001__XMIDI_funny_classical_T4EHWA4J",
+    "system": "ours",
+    "control_notes": 122,
+    "output_control_program_notes": 122,
+    "min_extra": 0,
+    "unmatched_pitch_onsets": 0,
+    "non_control_pitched": 1
+  },
+  {
+    "pair": "001__XMIDI_funny_classical_T4EHWA4J",
+    "system": "ours_no_style",
+    "control_notes": 122,
+    "output_control_program_notes": 122,
+    "min_extra": 0,
+    "unmatched_pitch_onsets": 0,
+    "non_control_pitched": 9
+  },
+  {
+    "pair": "001__XMIDI_funny_country_L2PI1QMA",
+    "system": "ours",
+    "control_notes": 122,
+    "output_control_program_notes": 122,
+    "min_extra": 0,
+    "unmatched_pitch_onsets": 0,
+    "non_control_pitched": 0
+  },
+  {
+    "pair": "001__XMIDI_funny_country_L2PI1QMA",
+    "system": "ours_no_style",
+    "control_notes": 122,
+    "output_control_program_notes": 122,
+    "min_extra": 0,
+    "unmatched_pitch_onsets": 0,
+    "non_control_pitched": 0
+  },
+  {
+    "pair": "001__XMIDI_happy_jazz_002NO7P3",
+    "system": "ours",
+    "control_notes": 122,
+    "output_control_program_notes": 122,
+    "min_extra": 0,
+    "unmatched_pitch_onsets": 0,
+    "non_control_pitched": 0
+  },
+  {
+    "pair": "001__XMIDI_happy_jazz_002NO7P3",
+    "system": "ours_no_style",
+    "control_notes": 122,
+    "output_control_program_notes": 122,
+    "min_extra": 0,
+    "unmatched_pitch_onsets": 0,
+    "non_control_pitched": 0
+  }
+]

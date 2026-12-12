@@ -52,7 +52,8 @@ def scores(train, test, test_transposed=None):
     (xtr, _, ytr), (xte, ste, yte) = train, test
     with threadpool_limits(1):
         probe = make_pipeline(StandardScaler(), LogisticRegression(max_iter=3000)).fit(xtr, ytr)
-        knn = make_pipeline(StandardScaler(), KNeighborsClassifier(n_neighbors=10, metric="cosine")).fit(xtr, ytr)
+        knn = make_pipeline(StandardScaler(), KNeighborsClassifier(n_neighbors=min(10, len(ytr)), metric="cosine"))
+        knn.fit(xtr, ytr)
         result = {"linear_probe": float(probe.score(xte, yte)), "knn": float(knn.score(xte, yte)),
                   "same_song_retrieval": retrieval(xte, ste)}
         if test_transposed is not None:
@@ -79,10 +80,27 @@ def style_map(x, genres, path):
     fig.savefig(path, dpi=150)
 
 
+def _stratified_indices(genres, count):
+    if count < 2:
+        raise ValueError("The genre probe requires at least two training songs")
+    rng = np.random.default_rng(0)
+    labels, sizes = np.unique(genres, return_counts=True)
+    if count < len(labels):
+        labels = rng.choice(labels, count, replace=False)
+        quotas = np.ones(count, dtype=int)
+    else:
+        remaining = count - len(labels)
+        cumulative = np.cumsum(sizes - 1) * remaining // (len(genres) - len(labels))
+        quotas = 1 + np.diff(cumulative, prepend=0)
+    return np.concatenate([rng.choice(np.flatnonzero(genres == label), quota, replace=False)
+                           for label, quota in zip(labels, quotas)])
+
+
 def evaluate(model, data, device, train_split="train", test_split="valid", max_train_songs=None):
     train_ds = WindowDataset(data, train_split, per_song=1)
-    if max_train_songs:
-        train_ds.items = train_ds.items[:max_train_songs]
+    if max_train_songs and max_train_songs < len(train_ds):
+        indices = _stratified_indices(train_ds.store.genre, max_train_songs)
+        train_ds.items = [train_ds.items[i] for i in indices]
     test_ds = WindowDataset(data, test_split, per_song=2)
     result, _ = scores(embed(model, train_ds, device), embed(model, test_ds, device))
     return result

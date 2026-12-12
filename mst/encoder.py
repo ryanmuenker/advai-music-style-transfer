@@ -48,7 +48,7 @@ def save(model, path, **meta):
 
 
 def load(path, device="cpu"):
-    ckpt = torch.load(path, map_location=device, weights_only=False)
+    ckpt = torch.load(path, map_location=device, weights_only=True)
     model = StyleEncoder(**ckpt["config"]).to(device)
     model.load_state_dict(ckpt["state"])
     return model.eval(), ckpt

@@ -102,7 +102,7 @@ def main():
     ap.add_argument("--distinct-only", action="store_true",
                     help="pretrained morph: exclude instruments shared by both references")
     ap.add_argument("--encoder", default="checkpoints/style_encoder.pt", help="style encoder for --reference")
-    ap.add_argument("--melody-track", help="track index or name; auto-detected if omitted")
+    ap.add_argument("--melody-track", help="track index or unique name; auto-detected if omitted")
     ap.add_argument("--start", type=float, help="seconds; defaults to the downbeat before the first melody note")
     ap.add_argument("--length", type=float, default=30.0, help="seconds")
     ap.add_argument("--bars", type=int, help="clip length in 4/4 bars at the song's tempo (overrides --length)")
@@ -128,6 +128,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     source = source_clip(pm, start, args.length)
     source.write(str(out / "source.mid"))
+    content = source_clip(pm, start, args.length, exclude=[melody])
+    content.write(str(out / "content.mid"))
     print(f"melody track: {melody.name!r} (program {melody.program}), "
           f"bass: {'off' if args.no_bass else f'{len(bass)} notes'}, clip {start:.1f}s-{start + args.length:.1f}s")
 
@@ -181,7 +183,7 @@ def main():
         path = out / f"{genre}{suffix}.mid"
         result.save(str(path))
         written.append(path)
-        scores[genre] = content_scores(source, pretty_midi.PrettyMIDI(str(path)), melody.name, control_programs)
+        scores[genre] = content_scores(source, pretty_midi.PrettyMIDI(str(path)), content, control_programs)
         print(f"{genre}: {path} ({time.time() - t0:.0f}s) " + " ".join(f"{k}={v:.3f}" for k, v in scores[genre].items()))
     (out / "metrics.json").write_text(json.dumps(scores, indent=2))
 

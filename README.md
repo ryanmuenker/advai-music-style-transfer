@@ -12,7 +12,9 @@ Can a model rearrange a song for the band in a reference MIDI without losing the
 - **Mid-phrase switch:** [rock reference](docs/audio/reference.mp3) → [jazz reference](docs/audio/reference_b.mp3) · [switched arrangement](docs/audio/morph.mp3). The pretrained decoder changes which instruments may enter at about 10.67 s. The demo excludes shared programs with `--distinct-only` so the model cannot just play drums in both halves. This is a palette switch, not a learned crossfade.
 - **Evidence:** [bounded comparison](docs/results/transfer.json), [original pilot](docs/results/pilot.json), [layer timings and note bursts](docs/results/layered_audit.json), [encoder metrics](docs/results/encoder.json), [conditioning history](docs/results/conditioning.json), [listening-pair metadata](docs/audio/demo.json).
 
-The encoder recovered the other window of the same XMIDI song after transposition in **65.5%** of queries (37.4% for a random encoder). That is not a test of whether listeners perceive groove. After 400 adapter updates, validation loss fell from 0.741 to 0.646 nats/token, but a shuffled style cost only about 0.004 nats/token. We do not claim the learned embedding steered the arrangement convincingly. The main transfer comparison uses **eight matched pairs**: POP909 songs 001 and 002, each with rock, jazz, classical and country references. The extra ablations use **four pairs** from song 001. No listening study was run.
+The encoder recovered a disjoint window of the same XMIDI song after transposition in **63.4%** of queries (35.1% for a random encoder). That is not a test of whether listeners perceive groove. Validation loss fell from 0.741 to 0.646 nats/token, but supplying another song's style cost only 0.0014 nats/token. The main comparison uses **eight matched pairs**: POP909 songs 001 and 002 with rock, jazz, classical and country references. The extra ablations use **four pairs** from song 001. No listening study was run.
+
+**Review results:** We reused the saved epoch-8 encoder and step-400 adapter, not retrained weights. We rechecked the [encoder test](docs/results/encoder.json) and [validation excerpts](docs/results/revalidation.json), audited the [eight original control tracks](docs/results/control_audit.json), regenerated the adapted outputs and reranked the stored candidates without the lead. The transfer means were unchanged at reported precision. See [pre-review results](docs/results/pre_review) and the [findings and limitations](docs/presentation_lessons.md).
 
 ## Live studio
 
@@ -49,23 +51,25 @@ sed 's|^|XMIDI_Dataset/|' docs/results/xmidi-files.txt | xargs -n 500 unzip -joq
 git clone --depth 1 https://github.com/music-x-lab/POP909-Dataset data/raw/pop909
 python -m mst.encoder_data data/raw/xmidi_subset --out data/rolls/xmidi_subset.npz
 python -m mst.train_encoder --data data/rolls/xmidi_subset.npz --epochs 20 --eval-every 4 --out checkpoints/style_encoder_subset.pt
-python -m mst.evaluate_encoder --checkpoint checkpoints/style_encoder_subset.pt --data data/rolls/xmidi_subset.npz --out outputs/encoder_eval_subset
+python -m mst.evaluate_encoder --checkpoint checkpoints/style_encoder_subset.pt --data data/rolls/xmidi_subset.npz --out outputs/encoder_review
 python -m mst.conditioned_data --rolls data/rolls/xmidi_subset.npz --midi-dir data/raw/xmidi_subset --encoder checkpoints/style_encoder_subset.pt --out data/conditioned/xmidi_subset.npz
-python -m mst.train_conditioned --data data/conditioned/xmidi_subset.npz --out checkpoints/amt-style --seq-len 512 --steps 500 --batch 1 --grad-accum 4 --lr 1e-4 --eval-every 50 --eval-batches 30 --workers 0
+python -m mst.train_conditioned --data data/conditioned/xmidi_subset.npz --out checkpoints/amt-style --seq-len 512 --steps 500 --stop-step 400 --batch 1 --grad-accum 4 --lr 1e-4 --eval-every 50 --eval-batches 30 --workers 0
 ```
 
-The submitted run used that 500-step learning-rate schedule and was stopped after the step-400 checkpoint. Re-training is stochastic; use the archived results for the reported numbers. The 7-channel encoder and its loss are in `mst/encoder.py`; `mst/conditioned.py` implements the additive projector and LoRA adapters. Colab alternatives are in [`notebooks/`](notebooks/).
+`--stop-step 400` preserves the 500-step learning-rate schedule and writes `step-400/` separately from the best-validation checkpoint. The original weights predate the sampling corrections. New training is stochastic; use the archived evidence for reported numbers. The 7-channel encoder and loss are in `mst/encoder.py`; `mst/conditioned.py` implements the additive projector and LoRA adapters. Colab alternatives are in [`notebooks/`](notebooks/).
 
 ```bash
 s1=data/raw/pop909/POP909/001/001.mid
 s2=data/raw/pop909/POP909/002/002.mid
-python -m mst.evaluate_transfer --songs "$s1" --systems ref ours ours_no_style
-python -m mst.evaluate_transfer --songs "$s1" "$s2" --systems layered amt_palette g2g
+python -m mst.evaluate_transfer --songs "$s1" --systems ref ours ours_no_style --conditioned checkpoints/amt-style/step-400
+python -m mst.evaluate_transfer --songs "$s1" "$s2" --systems layered amt_palette
 ```
 
-Use a fresh output directory (`--out`) whenever changing the checkpoint, sampling settings or clip selection. The default `outputs/bounded` is separate from the original pilot in `outputs/eval`. The sampler caps simultaneous events and rolling event density, blocks duplicate pitch attacks within a pass and checks a 120-second deadline between events. Evaluation saves each completed instrument to `layers.pt` until the arrangement is written. Running the same command resumes from completed layers and skips finished MIDI files. `--score-only` recomputes scores without generating music.
+Evaluation is local by default. **Optional external baseline:** only with permission to share both excerpts, run `python -m mst.evaluate_transfer --songs "$s1" "$s2" --systems g2g`. This sends accompaniment and reference notes to the [authors' public service](https://groove2groove.telecom-paris.fr/demo.html). We reused saved responses for the review. A separate [official-checkpoint notebook](notebooks/groove2groove_baseline_colab.ipynb) uses the legacy runtime.
 
-The second command skips existing MIDIs and scores all available systems on the requested pairs. `g2g` sends the eight-bar source accompaniment and reference MIDI clips to the [authors' public service](https://groove2groove.telecom-paris.fr/demo.html); use only material you can share. A separate [official-checkpoint notebook](notebooks/groove2groove_baseline_colab.ipynb) is provided for local inference in its legacy runtime, not the path used for the reported scores. `mst/metrics.py` computes full and generated-only chroma similarity; `mst/evaluate_transfer.py` computes instrument-group overlap and reference retrieval. The latter scores measure agreement, not musical quality.
+Use distinct filenames and a fresh `--out` (default `outputs/benchmark`) for different inputs or settings. For ordinary reference filenames use `--references reference.mid --reference-genre jazz`. Existing outputs must match their saved generation settings before reuse. A timeout preserves completed layers for resume; failed pairs are listed as incomplete. `--score-only` scores available systems without selecting candidates, generating arrangements or uploading anything. Legacy files without generation records are marked unknown. `mst.metrics` takes `--content content.mid` to score against the isolated accompaniment.
+
+The review kept the original prepared clips in `outputs/review` to match the archived service responses. Newly prepared excerpts now include notes sustained across their start, so a fresh run need not use the exact same notes. The original training history is separate from the corrected validation comparison (first 30 validation songs, seed 0, batch 1, 512 tokens, `mst.train_conditioned.validate`).
 
 ## Rebuild the report
 
@@ -75,4 +79,4 @@ The archived metrics and figures are sufficient to rebuild the report **without 
 python scripts/build_report.py
 ```
 
-To regenerate figures after a new experiment, keep `outputs/bounded/results.json`, the evaluated MIDIs and `checkpoints/amt-style/history.json` in place, generate the two-reference demo under `outputs/morph`, then run `python scripts/make_figures.py`. The report reads the archived comparison in `docs/results/transfer.json`, not a partially completed run. Keep demo excerpts with the coursework; dataset accessibility does not grant blanket redistribution rights.
+`python scripts/make_figures.py` uses archived metrics, the map in `outputs/encoder_review`, the listening pair in `outputs/review` and the two-reference demo in `outputs/morph`. Existing figures are included. Keep demo excerpts with the coursework; dataset accessibility does not grant blanket redistribution rights.

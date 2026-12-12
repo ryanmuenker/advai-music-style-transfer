@@ -51,8 +51,11 @@ def generate(model, controls, length, allowed, top_p, schedule=None, then=None, 
     end = int(length * TIME_RESOLUTION)
     deadline = time.monotonic() + 120
     clock = EventClock(allowed is not None and len(allowed) == 1)
-    first, second = _program_mask(allowed), _program_mask(then)
+    first = _program_mask(allowed)
+    second = _program_mask(then) if then is not None else None
     instruments = set(ops.get_instruments(controls))
+    if allowed is None:
+        first[list(instruments)] = True
     start = ANTICIPATE if controls else AUTOREGRESS
     cursor = tick = offset = consumed = 0
     history, events = [], []
@@ -70,11 +73,16 @@ def generate(model, controls, length, allowed, top_p, schedule=None, then=None, 
             progress(tick / end)
         if time.monotonic() >= deadline:
             raise TimeoutError(f"120 s sampling budget exhausted at tick {tick}/{end} for {allowed}")
-        while cursor < len(controls) and controls[cursor] - ATIME_OFFSET <= tick + DELTA * TIME_RESOLUTION:
+        horizon = tick + DELTA * TIME_RESOLUTION
+        while cursor < len(controls) and controls[cursor] - ATIME_OFFSET <= horizon:
             history.extend(controls[cursor:cursor + 3])
             cursor += 3
-        if len(history) + 3 > CONTEXT or tick - offset >= MAX_TIME - DELTA * TIME_RESOLUTION:
-            history = history[-510:]
+        time_full = horizon - offset >= MAX_TIME
+        if len(history) + 3 > CONTEXT or time_full:
+            if len(history) > 510:
+                history = history[-510:]
+            if time_full:
+                history = ops.clip(history, tick - MAX_TIME // 2, horizon, clip_duration=False, seconds=False)
             offset = min(tick, ops.min_time(history, seconds=False))
             cache = None
         if schedule is not None:
@@ -92,7 +100,7 @@ def generate(model, controls, length, allowed, top_p, schedule=None, then=None, 
             break
         duration = DUR_OFFSET + _draw(predict([onset])[DUR_OFFSET:NOTE_OFFSET], top_p)
         notes = predict([duration])[NOTE_OFFSET:REST + 1].float().cpu()
-        programs = second if then is not None and onset + offset >= switch_ticks else first
+        programs = second if second is not None and onset + offset >= switch_ticks else first
         notes[:-1].view(MAX_INSTR, MAX_PITCH)[programs] = -torch.inf
         if len(instruments) >= 15:
             notes[:-1].view(MAX_INSTR, MAX_PITCH)[_program_mask(list(instruments))] = -torch.inf

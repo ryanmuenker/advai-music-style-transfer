@@ -36,8 +36,8 @@ def table(headers, rows):
 
 
 def transfer_fields(data):
-    if data["sampler"] != "bounded":
-        raise ValueError("The primary comparison must use the repaired sampler")
+    if data.get("failures"):
+        raise ValueError("Incomplete benchmark; resolve recorded failures before export")
     refs = {Path(path).stem for path in data["references"]}
     if len(refs) != 4:
         raise ValueError("The final benchmark requires four distinct reference files.")
@@ -47,6 +47,18 @@ def transfer_fields(data):
     for row in data["rows"]:
         system, pair = row["system"], row["pair"]
         if system in rows:
+            generation = row.get("generation", {})
+            samplers = {"external"} if system == "g2g" else {"bounded", "bounded-v2"}
+            if system in ("ours", "ours_no_style"):
+                samplers = {"bounded-v2"}
+            if generation.get("sampler") not in samplers or not generation.get("midi_sha256"):
+                raise ValueError(f"{pair}: unknown or incompatible generation record for {system}")
+            if system == "ref_rerank":
+                selection = generation.get("selection", {})
+                if (selection.get("encoder_sha256") != data["scoring_encoder_sha256"]
+                        or selection.get("chosen") != generation.get("seed")
+                        or selection.get("exclude") != data["inputs"][pair]["lead"]):
+                    raise ValueError(f"{pair}: reranking and scoring settings differ")
             if pair in rows[system]:
                 raise ValueError(f"Duplicate {system} result for {pair}")
             rows[system][pair] = row
@@ -133,21 +145,30 @@ def report_text():
     demo = load("audio/demo.json")
     trained, random, handmade = encoder["trained encoder"], encoder["random-init encoder"], encoder[
         "handcrafted (instrumentation, density, register)"]
-    first, last = history[0], history[-1]
+    audit = load("results/revalidation.json")
+    first, last = audit["step_0"], audit["step_400"]
+    previous = load("results/pre_review/encoder.json")
     fields.update(
         shifted_pct=f"{trained['retrieval_transposed']:.1%}",
         encoder_table=table(["Features", "Genre probe", "Genre kNN", "Same song", "Shifted"], (
             [label, *(f"{metrics[k]:.3f}" for k in ("linear_probe", "knn", "same_song_retrieval", "retrieval_transposed"))]
             for label, metrics in (("Trained", trained), ("Random weights", random), ("Handcrafted", handmade)))),
-        encoder_readout=(f"Shifting the queries and candidates reduced trained-encoder retrieval from "
+        encoder_readout=(f"The original test allowed overlap in {audit['previous_overlap']} of "
+                         f"{audit['test_songs']} songs. With disjoint passages, shifted retrieval changed from "
+                         f"{previous['trained encoder']['retrieval_transposed']:.1%} to "
+                         f"{trained['retrieval_transposed']:.1%}. The new selection also moves passages in other "
+                         "songs, so this difference is not an estimate of leakage alone. "
+                         f"Shifting the queries and candidates reduced trained-encoder retrieval from "
                          f"{trained['same_song_retrieval']:.1%} to {trained['retrieval_transposed']:.1%}. "
                          f"For the random network, retrieval fell from {random['same_song_retrieval']:.1%} "
                          f"to {random['retrieval_transposed']:.1%}."),
-        conditioning_readout=(f"At step {last['step']}, validation loss had fallen from {first['valid_loss']:.3f} to "
-                              f"{last['valid_loss']:.3f} nats per token ({1-last['valid_loss']/first['valid_loss']:.1%} "
-                              f"lower). The wrong-style gap was only {last['style_gap']:.4f} overall and "
-                              f"{last['opening_gap_wrong_style']:.4f} in the opening; replacing the style with the "
-                              f"null vector cost {last['opening_gap_no_style']:.4f} in the opening."),
+        conditioning_readout=(f"On the corrected validation sample, next-token loss fell from "
+                              f"{first['valid_loss']:.3f} to {last['valid_loss']:.3f} nats per token "
+                              f"({1-last['valid_loss']/first['valid_loss']:.1%} lower). At step 400 the wrong-song "
+                              f"penalty was {last['style_gap']:.4f}, compared with {history[-1]['style_gap']:.4f} "
+                              f"under the original sampling rules. Over the opening, the wrong-song difference "
+                              f"was {last['opening_gap_wrong_style']:+.4f}; removing style instead cost "
+                              f"{last['opening_gap_no_style']:.4f} nats per token."),
         demo_readout=(f"The allowed set switches at {demo['switch_seconds']:.2f} seconds of a "
                       f"{demo['length_seconds']:.2f}-second clip."),
     )

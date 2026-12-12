@@ -9,7 +9,7 @@ from anticipation import ops
 from anticipation.config import TIME_RESOLUTION
 from anticipation.convert import midi_to_events
 from anticipation.tokenize import extract_instruments
-from anticipation.vocab import ANTICIPATE, AUTOREGRESS, SEPARATOR
+from anticipation.vocab import ANTICIPATE, AUTOREGRESS, CONTROL_OFFSET, DUR_OFFSET, SEPARATOR, TIME_OFFSET
 from torch.utils.data import Dataset
 
 from mst.encoder import load as load_encoder
@@ -47,8 +47,11 @@ def build(rolls, midi_dir, encoder_path, out):
     device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     d = dict(np.load(rolls))
     names = d["name"]
+    paths = d.get("path", names)
     with ProcessPoolExecutor() as ex:
-        parsed = list(ex.map(song_events, [Path(midi_dir) / n for n in names], chunksize=8))
+        parsed = list(ex.map(song_events, (Path(midi_dir) / p for p in paths), chunksize=8))
+    if not any(parsed):
+        raise ValueError(f"No usable MIDI files found under {midi_dir} for {rolls}")
     encoder, _ = load_encoder(encoder_path, device)
     keep, events, beats, starts, embs = [], [], [], [], []
     for j, p in enumerate(parsed):
@@ -70,15 +73,29 @@ def build(rolls, midi_dir, encoder_path, out):
     np.savez(out, events=np.concatenate(events), event_offsets=offsets(events),
              beats=np.concatenate(beats), beat_offsets=offsets(beats),
              win_starts=np.concatenate(starts), embs=np.concatenate(embs), win_offsets=offsets(starts),
-             name=names[keep], genre=d["genre"][keep], split=d["split"][keep])
+             name=names[keep], path=paths[keep], genre=d["genre"][keep], split=d["split"][keep])
     print(f"{len(keep)}/{len(names)} songs -> {out}")
+
+
+def _event_steps(events, beats, origin=0):
+    offset = (events[:, 2] >= CONTROL_OFFSET) * CONTROL_OFFSET
+    on = origin + events[:, 0] - offset - TIME_OFFSET
+    off = on + events[:, 1] - offset - DUR_OFFSET
+    grid = np.arange(len(beats)) * STEPS_PER_BEAT
+    start = np.interp(on / TIME_RESOLUTION, beats, grid)
+    end = np.interp(off / TIME_RESOLUTION, beats, grid)
+    return start, np.maximum(np.rint(start) + 1, end)
 
 
 class ConditionedDataset(Dataset):
     def __init__(self, path, split, seq_len, shuffle_style=False, seed=None):
-        d = np.load(path)
-        self.d = {k: d[k] for k in d.files}
+        if seq_len < 2:
+            raise ValueError("seq_len must allow a start token and at least one target")
+        with np.load(path) as d:
+            self.d = dict(d)
         self.index = np.flatnonzero(self.d["split"] == split)
+        if shuffle_style and len(self.index) < 2:
+            raise ValueError(f"Wrong-style evaluation needs at least two songs in the {split} split")
         self.seq_len = seq_len
         self.shuffle_style = shuffle_style
         self.seed = seed
@@ -90,15 +107,16 @@ class ConditionedDataset(Dataset):
         o = self.d[offsets]
         return self.d[key][o[j]:o[j + 1]]
 
-    def __getitem__(self, i):
-        rng = np.random.default_rng(None if self.seed is None else self.seed + i)
-        j = self.index[i]
-        events = self._part("events", "event_offsets", j).tolist()
-        beats = self._part("beats", "beat_offsets", j)
-        end = ops.max_time(events, seconds=True)
-        t0 = float(rng.uniform(0, max(0.0, end - 20)))
-        clip = ops.clip(events, t0, t0 + SPAN_SECONDS, clip_duration=False)
-        clip = ops.translate(clip, -ops.min_time(clip, seconds=False), seconds=False)
+    def _target(self, events, beats, starts, rng):
+        onsets = events[:, 0]
+        end = (int(onsets[-1]) - TIME_OFFSET) / TIME_RESOLUTION
+        t0 = int(rng.uniform(0, max(0.0, end - 20)) * TIME_RESOLUTION) + TIME_OFFSET
+        lo = np.searchsorted(onsets, t0)
+        origin = int(onsets[lo]) - TIME_OFFSET
+        hi = np.searchsorted(onsets, t0 + SPAN_SECONDS * TIME_RESOLUTION, side="right")
+        if hi == lo:
+            hi = np.searchsorted(onsets, onsets[lo] + SPAN_SECONDS * TIME_RESOLUTION, side="right")
+        clip = ops.translate(events[lo:hi].ravel().tolist(), -origin, seconds=False)
 
         instruments = list(ops.get_instruments(clip).keys())
         if len(instruments) > 1 and rng.random() > 0.1:
@@ -110,16 +128,36 @@ class ConditionedDataset(Dataset):
         body = ops.pad(body, ops.max_time(clip, seconds=False))
         tokens, _ = ops.anticipate(body, controls)
         seq = [z] + tokens[:self.seq_len - 1]
-        span = ops.max_time(seq[1:], seconds=True) if len(seq) > 1 else 0
+        retained = np.asarray(tokens[:3 * ((len(seq) + 1) // 3)]).reshape(-1, 3)
+        on, off = _event_steps(retained, beats, origin)
+        far = np.flatnonzero((starts + WINDOW <= on.min()) | (starts >= off.max()))
+        return seq, far
+
+    def __getitem__(self, i):
+        rng = np.random.default_rng(None if self.seed is None else self.seed + i)
+        j = self.index[i]
+        events = self._part("events", "event_offsets", j).reshape(-1, 3)
+        beats = self._part("beats", "beat_offsets", j)
+        starts = self._part("win_starts", "win_offsets", j)
+        seq, far = self._target(events, beats, starts, rng)
+        if not len(far):
+            on, off = _event_steps(events, beats)
+            eligible = events[on >= starts[0] + WINDOW]
+            if not len(eligible):
+                eligible = events[off <= starts[-1]]
+            if not len(eligible):
+                raise ValueError(f"Song {j} has no disjoint target and style window")
+            seq, far = self._target(eligible, beats, starts, rng)
         labels = list(seq) + [-100] * (self.seq_len - len(seq))
         seq = seq + [SEPARATOR] * (self.seq_len - len(seq))
 
-        steps = np.interp([t0, t0 + span], beats, np.arange(len(beats)) * STEPS_PER_BEAT)
-        style_song = self.index[rng.integers(len(self.index))] if self.shuffle_style else j
-        starts = self._part("win_starts", "win_offsets", style_song)
-        embs = self._part("embs", "win_offsets", style_song)
-        far = np.flatnonzero((starts + WINDOW <= steps[0]) | (starts >= steps[1]))
-        k = rng.choice(far) if len(far) else int(np.argmax(np.abs(starts - steps.mean())))
+        if self.shuffle_style:
+            other = self.index[(i + rng.integers(1, len(self.index))) % len(self.index)]
+            embs = self._part("embs", "win_offsets", other)
+            k = rng.integers(len(embs))
+        else:
+            embs = self._part("embs", "win_offsets", j)
+            k = rng.choice(far)
         return (torch.tensor(seq, dtype=torch.long), torch.tensor(labels, dtype=torch.long),
                 torch.from_numpy(embs[k].astype(np.float32)))
 

@@ -47,19 +47,19 @@ class StyleConditionedAMT(nn.Module):
         return F.cross_entropy(logits[:, :-1].reshape(-1, logits.shape[-1]).float(), labels[:, 1:].reshape(-1),
                                ignore_index=-100)
 
-    def save(self, out):
+    def save(self, out, step=None):
         out = Path(out)
         out.mkdir(parents=True, exist_ok=True)
         self.lm.save_pretrained(out / "adapter")
-        torch.save({"style_proj": self.style_proj.state_dict(), "null_style": self.null_style.detach().cpu()},
-                   out / "style.pt")
+        torch.save({"style_proj": self.style_proj.state_dict(), "null_style": self.null_style.detach().cpu(),
+                    "step": step}, out / "style.pt")
         (out / "config.json").write_text(json.dumps(self.config, indent=2))
 
     @classmethod
     def load(cls, path, device="cpu"):
         path = Path(path)
         model = cls(**json.loads((path / "config.json").read_text()), adapter_dir=path / "adapter")
-        state = torch.load(path / "style.pt", map_location="cpu")
+        state = torch.load(path / "style.pt", map_location="cpu", weights_only=True)
         model.style_proj.load_state_dict(state["style_proj"])
         model.null_style.data.copy_(state["null_style"])
         return model.to(device).eval()
