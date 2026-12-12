@@ -1,0 +1,86 @@
+import argparse
+import json
+from pathlib import Path
+
+import pretty_midi
+
+from mst.instruments import GENRES
+from mst.melody import bars_to_seconds, clip_part, default_start, find_melody, source_clip
+from mst.metrics import content_scores
+
+
+def busiest_window(pm, length):
+    def richness(start):
+        counts = [sum(start <= n.start < start + length for n in i.notes) for i in pm.instruments]
+        return (sum(c > 8 for c in counts), sum(counts))
+    return float(max(pm.get_downbeats()[::4], key=richness))
+
+
+def prepare(args):
+    song = pretty_midi.PrettyMIDI(args.song)
+    melody = find_melody(song, args.melody_track)
+    start = args.start if args.start is not None else default_start(song, melody)
+    length = bars_to_seconds(song, args.bars)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    source_clip(song, start, length).write(str(out / "source.mid"))
+    source_clip(song, start, length, exclude=[melody]).write(str(out / "content.mid"))
+
+    ref = pretty_midi.PrettyMIDI(args.reference)
+    ref_len = bars_to_seconds(ref, args.bars)
+    ref_start = args.ref_start if args.ref_start is not None else busiest_window(ref, ref_len)
+    source_clip(ref, ref_start, ref_len).write(str(out / "style.mid"))
+
+    meta = {"song": args.song, "reference": args.reference, "melody_track": melody.name,
+            "start": start, "length": length, "ref_start": ref_start, "bars": args.bars}
+    (out / "pair.json").write_text(json.dumps(meta, indent=2))
+    print(json.dumps(meta))
+
+
+def merge(args):
+    pair_dir = Path(args.pair_dir)
+    meta = json.loads((pair_dir / "pair.json").read_text())
+    song = pretty_midi.PrettyMIDI(meta["song"])
+    melody = find_melody(song, meta["melody_track"])
+    lead = GENRES[args.genre]["lead"] if args.genre else melody.program
+
+    raw = pretty_midi.PrettyMIDI(str(pair_dir / "g2g_raw.mid"))
+    raw_tempo = float(raw.get_tempo_changes()[1][0])
+    stretch = meta["length"] / (meta["bars"] * 4 * 60.0 / raw_tempo)
+    output = pretty_midi.PrettyMIDI(initial_tempo=raw_tempo / stretch)
+    for inst in raw.instruments:
+        if inst.program == lead and not inst.is_drum:
+            continue
+        part = pretty_midi.Instrument(program=inst.program, is_drum=inst.is_drum)
+        part.notes = [pretty_midi.Note(n.velocity, n.pitch, n.start * stretch, n.end * stretch) for n in inst.notes]
+        output.instruments.append(part)
+    output.instruments.append(clip_part(melody.notes, meta["start"], meta["length"], lead, "melody"))
+    output.write(str(pair_dir / "g2g.mid"))
+
+    scores = content_scores(pretty_midi.PrettyMIDI(str(pair_dir / "source.mid")), output, meta["melody_track"], [lead])
+    (pair_dir / "g2g_metrics.json").write_text(json.dumps(scores, indent=2))
+    print(json.dumps(scores))
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Prepare Groove2Groove inputs and merge its output with the melody")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("prepare", help="write content.mid (accompaniment), style.mid (reference), source.mid")
+    p.add_argument("song")
+    p.add_argument("reference")
+    p.add_argument("--out", required=True)
+    p.add_argument("--bars", type=int, default=8)
+    p.add_argument("--start", type=float)
+    p.add_argument("--ref-start", type=float)
+    p.add_argument("--melody-track")
+    p.set_defaults(fn=prepare)
+    m = sub.add_parser("merge", help="add the source melody back onto g2g_raw.mid and score it")
+    m.add_argument("pair_dir")
+    m.add_argument("--genre", choices=sorted(GENRES), help="re-voice the melody with this genre's lead")
+    m.set_defaults(fn=merge)
+    args = ap.parse_args()
+    args.fn(args)
+
+
+if __name__ == "__main__":
+    main()

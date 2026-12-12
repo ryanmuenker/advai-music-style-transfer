@@ -1,0 +1,76 @@
+[
+  {
+    "sampler": "original",
+    "pair": "001__XMIDI_exciting_rock_03UK2VCV",
+    "max_simultaneous_per_part": 288,
+    "max_same_pitch_at_onset": 288
+  },
+  {
+    "sampler": "original",
+    "pair": "001__XMIDI_funny_classical_T4EHWA4J",
+    "max_simultaneous_per_part": 381,
+    "max_same_pitch_at_onset": 379
+  },
+  {
+    "sampler": "original",
+    "pair": "001__XMIDI_happy_jazz_002NO7P3",
+    "max_simultaneous_per_part": 12,
+    "max_same_pitch_at_onset": 3
+  },
+  {
+    "sampler": "bounded",
+    "pair": "001__XMIDI_exciting_rock_03UK2VCV",
+    "max_simultaneous_per_part": 4,
+    "max_same_pitch_at_onset": 1,
+    "elapsed_seconds": 60
+  },
+  {
+    "sampler": "bounded",
+    "pair": "001__XMIDI_funny_classical_T4EHWA4J",
+    "max_simultaneous_per_part": 8,
+    "max_same_pitch_at_onset": 1,
+    "elapsed_seconds": 49
+  },
+  {
+    "sampler": "bounded",
+    "pair": "001__XMIDI_funny_country_L2PI1QMA",
+    "max_simultaneous_per_part": 6,
+    "max_same_pitch_at_onset": 1,
+    "elapsed_seconds": 81
+  },
+  {
+    "sampler": "bounded",
+    "pair": "001__XMIDI_happy_jazz_002NO7P3",
+    "max_simultaneous_per_part": 3,
+    "max_same_pitch_at_onset": 1,
+    "elapsed_seconds": 48
+  },
+  {
+    "sampler": "bounded",
+    "pair": "002__XMIDI_exciting_rock_03UK2VCV",
+    "max_simultaneous_per_part": 7,
+    "max_same_pitch_at_onset": 1,
+    "elapsed_seconds": 70
+  },
+  {
+    "sampler": "bounded",
+    "pair": "002__XMIDI_funny_classical_T4EHWA4J",
+    "max_simultaneous_per_part": 8,
+    "max_same_pitch_at_onset": 1,
+    "elapsed_seconds": 109
+  },
+  {
+    "sampler": "bounded",
+    "pair": "002__XMIDI_funny_country_L2PI1QMA",
+    "max_simultaneous_per_part": 8,
+    "max_same_pitch_at_onset": 1,
+    "elapsed_seconds": 84
+  },
+  {
+    "sampler": "bounded",
+    "pair": "002__XMIDI_happy_jazz_002NO7P3",
+    "max_simultaneous_per_part": 5,
+    "max_same_pitch_at_onset": 1,
+    "elapsed_seconds": 64
+  }
+]
