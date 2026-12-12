@@ -1,22 +1,23 @@
 import argparse
 import json
 import time
-from contextlib import contextmanager
 from pathlib import Path
 
 import pretty_midi
 import torch
-from anticipation import ops, sample
-from anticipation.config import MAX_INSTR, MAX_PITCH
+from anticipation import ops
+from anticipation.config import TIME_RESOLUTION
 from anticipation.convert import events_to_midi, midi_to_events
 from anticipation.tokenize import extract_instruments
-from anticipation.vocab import NOTE_OFFSET
+from anticipation.vocab import CONTROL_OFFSET
 from transformers import AutoModelForCausalLM
 
-from mst.instruments import GENRES, palette
+from mst.g2g import busiest_window
+from mst.instruments import DRUMS, GENRES, palette, reference_palette
 from mst.melody import (bars_to_seconds, clip_part, controls_clip, default_start, find_bass, find_melody,
                         source_clip)
-from mst.conditioned import PrefixedLM, StyleConditionedAMT, is_conditioned
+from mst.conditioned import StyledLM, StyleConditionedAMT, is_conditioned, morph
+from mst.sampling import generate
 from mst.metrics import content_scores
 
 BASE_MODEL = "stanford-crfm/music-small-800k"
@@ -36,35 +37,39 @@ def load_model(name=BASE_MODEL):
     return AutoModelForCausalLM.from_pretrained(name).to(device()).eval()
 
 
-@contextmanager
-def instrument_palette(allowed, dev):
-    if allowed is None:
-        yield
-        return
-    allowed = set(allowed)
-    blocked = torch.tensor([NOTE_OFFSET + i * MAX_PITCH + p
-                            for i in range(MAX_INSTR) if i not in allowed
-                            for p in range(MAX_PITCH)], device=dev)
-    original = sample.instr_logits
-
-    def constrained(logits, full_history):
-        logits = original(logits, full_history)
-        logits[blocked] = -float("inf")
-        return logits
-
-    sample.instr_logits = constrained
-    try:
-        yield
-    finally:
-        sample.instr_logits = original
-
-
-def arrange(model, controls_midi, length, control_programs, allowed, top_p=0.95):
+def arrange(model, controls_midi, length, control_programs, allowed, top_p=0.95, schedule=None, then=None,
+            switch_ticks=None):
     events = midi_to_events(str(controls_midi))
     _, controls = extract_instruments(events, list(control_programs))
-    with instrument_palette(allowed, model.device):
-        accompaniment = sample.generate(model, 0, length, controls=controls, top_p=top_p)
+    accompaniment = generate(model, controls, length, allowed, top_p, schedule, then, switch_ticks)
     return events_to_midi(ops.combine(accompaniment, controls))
+
+
+def arrange_layered(model, controls_midi, length, control_programs, instruments, top_p=0.95, checkpoint=None):
+    events = midi_to_events(str(controls_midi))
+    _, controls = extract_instruments(events, list(control_programs))
+    start = 0
+    settings = (controls, length, instruments, top_p, torch.initial_seed())
+    if checkpoint is not None and checkpoint.exists():
+        state = torch.load(checkpoint, weights_only=True)
+        if state["settings"] != settings:
+            raise ValueError(f"Different generation settings: use a new output directory for {checkpoint}")
+        controls, start = state["controls"], state["completed"]
+        torch.set_rng_state(state["rng"])
+    for index, instrument in enumerate(instruments[start:], start + 1):
+        part = generate(model, controls, length, [instrument], top_p)
+        controls = ops.sort(controls + [CONTROL_OFFSET + token for token in part])
+        if checkpoint is not None:
+            tmp = checkpoint.with_suffix(".tmp")
+            torch.save(dict(settings=settings, controls=controls, completed=index, rng=torch.get_rng_state()), tmp)
+            tmp.replace(checkpoint)
+        print(f"Layer {index}/{len(instruments)}: program {instrument}, {len(part) // 3} notes", flush=True)
+    return events_to_midi(ops.combine([], controls))
+
+
+def layer_order(pm, instruments):
+    counts = {(DRUMS if i.is_drum else int(i.program)): len(i.notes) for i in pm.instruments}
+    return sorted(instruments, key=lambda p: (p != DRUMS, -counts.get(p, 0)))
 
 
 def main():
@@ -72,7 +77,14 @@ def main():
     ap.add_argument("midi")
     ap.add_argument("--genre", nargs="+", default=["rock"], choices=sorted(GENRES))
     ap.add_argument("--model", default=BASE_MODEL, help="HF model, fine-tuned checkpoint, or style-conditioned checkpoint")
-    ap.add_argument("--reference", help="style reference MIDI (style-conditioned models only)")
+    ap.add_argument("--reference", nargs="+",
+                    help="one or two style reference MIDIs. Pretrained model: their instruments become the allowed "
+                         "set. Style-conditioned model: their style embeddings condition generation")
+    ap.add_argument("--blend", type=float, help="style-conditioned model, two references: fixed mix, 0 = first")
+    ap.add_argument("--morph", action="store_true",
+                    help="with two references: change from the first style to the second during the clip")
+    ap.add_argument("--distinct-only", action="store_true",
+                    help="pretrained morph: exclude instruments shared by both references")
     ap.add_argument("--encoder", default="checkpoints/style_encoder.pt", help="style encoder for --reference")
     ap.add_argument("--melody-track", help="track index or name; auto-detected if omitted")
     ap.add_argument("--start", type=float, help="seconds; defaults to the downbeat before the first melody note")
@@ -85,6 +97,10 @@ def main():
     ap.add_argument("--out", default="outputs")
     ap.add_argument("--render", action="store_true", help="also write .wav files with fluidsynth")
     args = ap.parse_args()
+    if args.morph and len(args.reference or []) != 2:
+        ap.error("--morph requires exactly two references")
+    if args.distinct_only and (not args.morph or is_conditioned(args.model)):
+        ap.error("--distinct-only requires --morph with the pretrained model")
 
     pm = pretty_midi.PrettyMIDI(args.midi)
     melody = find_melody(pm, args.melody_track)
@@ -100,16 +116,29 @@ def main():
           f"bass: {'off' if args.no_bass else f'{len(bass)} notes'}, clip {start:.1f}s-{start + args.length:.1f}s")
 
     model = load_model(args.model)
+    schedule, suffix, ref_clips = None, "", []
+    if args.reference:
+        suffix = "_" + "+".join(Path(r).stem for r in args.reference) + ("_morph" if args.morph else "")
     if isinstance(model, StyleConditionedAMT):
         style = None
         if args.reference:
             from mst.encoder import load as load_encoder, reference_style
             encoder, _ = load_encoder(args.encoder, model.device)
-            style = reference_style(args.reference, encoder, model.device)
-        model = PrefixedLM(model, style)
+            styles = [reference_style(r, encoder, model.device) for r in args.reference]
+            style = styles[0]
+            if len(styles) == 2 and args.morph:
+                ticks = TIME_RESOLUTION * args.length
+                schedule = morph(styles[0], styles[1], 0.25 * ticks, 0.75 * ticks)
+            elif len(styles) == 2:
+                weight = 0.5 if args.blend is None else args.blend
+                style = torch.lerp(styles[0], styles[1], weight)
+                suffix += f"_blend{weight:g}"
+        model = StyledLM(model, style)
     elif args.reference:
-        raise SystemExit("--reference needs a style-conditioned --model (trained with mst.train_conditioned)")
-    suffix = f"_{Path(args.reference).stem}" if args.reference else ""
+        for r in args.reference:
+            ref = pretty_midi.PrettyMIDI(r)
+            ref_len = bars_to_seconds(ref, 8)
+            ref_clips.append(source_clip(ref, busiest_window(ref, ref_len), ref_len))
     written = [out / "source.mid"]
     scores = {}
     for genre in args.genre:
@@ -123,8 +152,20 @@ def main():
         control_programs = [p.program for p in parts if p.notes]
         torch.manual_seed(args.seed)
         t0 = time.time()
-        allowed = None if args.no_palette else palette(genre, lead, bass_program)
-        result = arrange(model, controls_path, args.length, control_programs, allowed, args.top_p)
+        allowed, then = None if args.no_palette else palette(genre, lead, bass_program), None
+        if ref_clips:
+            allowed = reference_palette(ref_clips[0], lead, bass_program)
+            then = reference_palette(ref_clips[1], lead, bass_program) if len(ref_clips) == 2 and args.morph else None
+            if args.distinct_only:
+                allowed, then = sorted(set(allowed) - set(then)), sorted(set(then) - set(allowed))
+                if not allowed or not then:
+                    ap.error("each reference needs at least one distinct accompaniment instrument")
+        if ref_clips and then is None:
+            result = arrange_layered(model, controls_path, args.length, control_programs,
+                                     layer_order(ref_clips[0], allowed), args.top_p)
+        else:
+            result = arrange(model, controls_path, args.length, control_programs, allowed, args.top_p, schedule,
+                             then, TIME_RESOLUTION * args.length / 2)
         path = out / f"{genre}{suffix}.mid"
         result.save(str(path))
         written.append(path)

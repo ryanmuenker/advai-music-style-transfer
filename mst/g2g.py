@@ -44,8 +44,16 @@ def merge(args):
     melody = find_melody(song, meta["melody_track"])
     lead = GENRES[args.genre]["lead"] if args.genre else melody.program
 
-    output = pretty_midi.PrettyMIDI(str(pair_dir / "g2g_raw.mid"))
-    output.instruments = [i for i in output.instruments if not (i.program == lead and not i.is_drum)]
+    raw = pretty_midi.PrettyMIDI(str(pair_dir / "g2g_raw.mid"))
+    raw_tempo = float(raw.get_tempo_changes()[1][0])
+    stretch = meta["length"] / (meta["bars"] * 4 * 60.0 / raw_tempo)
+    output = pretty_midi.PrettyMIDI(initial_tempo=raw_tempo / stretch)
+    for inst in raw.instruments:
+        if inst.program == lead and not inst.is_drum:
+            continue
+        part = pretty_midi.Instrument(program=inst.program, is_drum=inst.is_drum)
+        part.notes = [pretty_midi.Note(n.velocity, n.pitch, n.start * stretch, n.end * stretch) for n in inst.notes]
+        output.instruments.append(part)
     output.instruments.append(clip_part(melody.notes, meta["start"], meta["length"], lead, "melody"))
     output.write(str(pair_dir / "g2g.mid"))
 

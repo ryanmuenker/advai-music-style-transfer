@@ -1,0 +1,13 @@
+{
+  "pair": "001__XMIDI_exciting_rock_03UK2VCV",
+  "source": "001",
+  "genre": "rock",
+  "distinct_only": true,
+  "seed": 0,
+  "references": [
+    "XMIDI_exciting_rock_03UK2VCV",
+    "XMIDI_happy_jazz_002NO7P3"
+  ],
+  "switch_seconds": 10.666640000000001,
+  "length_seconds": 21.333280000000002
+}

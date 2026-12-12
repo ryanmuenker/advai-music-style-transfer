@@ -40,3 +40,9 @@ XMIDI_GENRES = ["rock", "pop", "country", "jazz", "classical", "traditional"]
 def palette(genre, lead, bass=None):
     blocked = {lead} | ({bass, *BASS_FAMILY} if bass is not None else set())
     return [p for p in GENRES[genre]["palette"] if p not in blocked]
+
+
+def reference_palette(pm, lead, bass=None, min_notes=8):
+    blocked = {lead} | ({bass, *BASS_FAMILY} if bass is not None else set())
+    found = {DRUMS if i.is_drum else int(i.program) for i in pm.instruments if len(i.notes) >= min_notes}
+    return sorted(found - blocked)
