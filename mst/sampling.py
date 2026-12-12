@@ -47,7 +47,7 @@ def _program_mask(allowed):
 
 
 @torch.inference_mode()
-def generate(model, controls, length, allowed, top_p, schedule=None, then=None, switch_ticks=None):
+def generate(model, controls, length, allowed, top_p, schedule=None, then=None, switch_ticks=None, progress=None):
     end = int(length * TIME_RESOLUTION)
     deadline = time.monotonic() + 120
     clock = EventClock(allowed is not None and len(allowed) == 1)
@@ -66,6 +66,8 @@ def generate(model, controls, length, allowed, top_p, schedule=None, then=None, 
         return output.logits[0, -1]
 
     while clock.earliest() < end:
+        if progress is not None:
+            progress(tick / end)
         if time.monotonic() >= deadline:
             raise TimeoutError(f"120 s sampling budget exhausted at tick {tick}/{end} for {allowed}")
         while cursor < len(controls) and controls[cursor] - ATIME_OFFSET <= tick + DELTA * TIME_RESOLUTION:

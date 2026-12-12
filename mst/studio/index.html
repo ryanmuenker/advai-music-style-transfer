@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reband — Style transfer</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/assets/studio.css">
+  <script defer src="/assets/studio.js"></script>
+</head>
+<body>
+  <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="mark" viewBox="0 0 32 32"><path stroke-width="3.8" d="M3 14v5M9.5 8v16M16 3v26M22.5 10v12M29 13v6"/></symbol>
+    <symbol id="shuffle" viewBox="0 0 24 24"><path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3-1 4.5-3.1M14 9c1.4-2 2.4-3 4-3h3m-3-3 3 3-3 3"/></symbol>
+    <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4.6a1.6 1.6 0 0 1 2.4-1.4l12 7.4a1.65 1.65 0 0 1 0 2.8l-12 7.4A1.6 1.6 0 0 1 6 19.4Z"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4.5" d="M8 5v14m8-14v14"/></symbol>
+    <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
+  </svg>
+  <header>
+    <div class="brand"><svg><use href="#mark"/></svg>Reband</div>
+    <nav><button aria-pressed="true" data-page="studio">Studio</button><button aria-pressed="false" data-page="examples">Examples</button></nav>
+    <span id="status" role="status">Loading model</span>
+  </header>
+  <main>
+    <section id="studio">
+      <h1>Style transfer</h1>
+      <div class="pair">
+        <article id="original">
+          <div class="heading">
+            <canvas class="art" width="112" height="112" aria-hidden="true"></canvas>
+            <button id="pick" class="choice" title="Upload source MIDI"><span>Source</span><strong id="song">Choose MIDI</strong></button>
+            <button id="random" class="icon" title="Random song" aria-label="Random song"><svg><use href="#shuffle"/></svg></button>
+            <button id="upload-song" class="icon" title="Upload source MIDI" aria-label="Upload source MIDI"><svg><use href="#upload"/></svg></button>
+            <input id="file" type="file" accept=".mid,.midi" hidden>
+          </div>
+        </article>
+        <article id="result">
+          <div class="heading">
+            <canvas class="art" width="112" height="112" aria-hidden="true"></canvas>
+            <label class="choice"><span>Target style</span><strong id="style-name">Choose style</strong><svg><use href="#chevron"/></svg><select id="style" aria-label="Target style"></select></label>
+            <button id="upload-reference" class="icon" title="Upload reference MIDI" aria-label="Upload reference MIDI"><svg><use href="#upload"/></svg></button>
+            <input id="reference" type="file" accept=".mid,.midi" hidden>
+          </div>
+          <div id="working" role="status" hidden><span id="stage"></span><span id="percent"></span><progress max="100" value="0"></progress></div>
+        </article>
+      </div>
+      <div class="actions">
+        <label class="duration"><select id="bars" aria-label="Excerpt length"><option value="2">2 bars</option><option value="4" selected>4 bars</option><option value="8">8 bars</option></select><svg><use href="#chevron"/></svg></label>
+        <button id="generate" disabled><svg><use href="#mark"/></svg><span>Generate</span></button>
+      </div>
+      <p id="message" role="alert"></p>
+    </section>
+    <section id="examples" hidden>
+      <h1>Recorded examples</h1>
+      <div id="recordings"></div>
+    </section>
+  </main>
+  <template id="player">
+    <div class="roll"><canvas aria-hidden="true"></canvas><div class="cursor" hidden></div></div>
+    <div class="player">
+      <audio preload="metadata"></audio>
+      <button class="play" disabled><svg><use href="#play"/></svg></button>
+      <input type="range" min="0" max="1000" value="0" disabled>
+      <time>0:00</time>
+      <details><summary class="icon" aria-label="Download" title="Download"><svg><use href="#download"/></svg></summary><div class="menu"><a download>Audio · WAV</a><a download>MIDI</a></div></details>
+    </div>
+  </template>
+</body>
+</html>

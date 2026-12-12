@@ -14,6 +14,14 @@ Can a model rearrange a song for the band in a reference MIDI without losing the
 
 The encoder recovered the other window of the same XMIDI song after transposition in **65.5%** of queries (37.4% for a random encoder). That is not a test of whether listeners perceive groove. After 400 adapter updates, validation loss fell from 0.741 to 0.646 nats/token, but a shuffled style cost only about 0.004 nats/token. We do not claim the learned embedding steered the arrangement convincingly. The main transfer comparison uses **eight matched pairs**: POP909 songs 001 and 002, each with rock, jazz, classical and country references. The extra ablations use **four pairs** from song 001. No listening study was run.
 
+## Live studio
+
+After the setup below, run `.venv/bin/python -m mst.studio` from the project root and open [Reband](http://127.0.0.1:7860). The model loads once. After the first download, set `HF_HUB_OFFLINE=1` to present offline.
+
+Shuffle a POP909 song or upload a MIDI, choose 2, 4 or 8 bars and press **Generate**. Reference tracks use one pass per instrument; **Quick** presets use one pass total. Uploading a target MIDI replaces the accompaniment palette and keeps the selected genre's lead and bass voicing. The studio shows progress and accepts **Stop** between events, with a two-minute sampling limit. Play or download each side as WAV or MIDI before closing the server. **Examples** plays the archived recordings without generating anything.
+
+Shuffle and bundled references use the local POP909 and XMIDI folders described below. Without those datasets you can still upload MIDI and use Quick presets. The studio binds to loopback only; uploaded music stays on your computer.
+
 ## Run a transfer
 
 Use a virtual environment with PyTorch (MPS, CUDA or CPU). Install the Python requirements; the first AMT run downloads `stanford-crfm/music-small-800k`. For audio, install the FluidSynth library (`brew install fluidsynth` on macOS) and the [GeneralUser GS soundfont](https://github.com/mrbumpy409/GeneralUser-GS).

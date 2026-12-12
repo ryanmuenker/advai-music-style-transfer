@@ -9,6 +9,8 @@ pyfluidsynth
 protobuf
 requests
 mido
+Flask>=3.1,<4
+openpyxl>=3.1,<4
 numpy
 tqdm
 gdown
