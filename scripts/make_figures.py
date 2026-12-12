@@ -59,7 +59,7 @@ def architecture():
 
 
 def training_curve():
-    path = ROOT / "checkpoints" / "amt-style" / "history.json"
+    path = ROOT / "docs" / "results" / "conditioning.json"
     if not path.exists():
         return
     h = json.loads(path.read_text())
@@ -69,7 +69,7 @@ def training_curve():
     axes[0].plot(steps, [r["opening_loss"] for r in h], "o-", color="#E07A5F", label="first 64 events")
     axes[0].set_xlabel("optimizer step")
     axes[0].set_ylabel("validation loss (nats/token)")
-    axes[0].set_title("Validation loss with the correct style")
+    axes[0].set_title("Original run: validation loss")
     axes[0].legend()
     axes[1].axhline(0, color="#9AA5B1", lw=1)
     axes[1].plot(steps, [r["opening_gap_wrong_style"] for r in h], "o-", color="#C0392B", label="wrong song's style")
@@ -77,7 +77,7 @@ def training_curve():
     axes[1].plot(steps, [r["style_gap"] for r in h], "o--", color="#7B6BA8", label="wrong style, all tokens")
     axes[1].set_xlabel("optimizer step")
     axes[1].set_ylabel("extra loss vs. correct style")
-    axes[1].set_title("Is the model using the style vector?")
+    axes[1].set_title("Original run: style substitution")
     axes[1].legend()
     fig.tight_layout()
     fig.savefig(FIG / "training_curve.png", dpi=170)
@@ -150,15 +150,15 @@ def main():
     FIG.mkdir(parents=True, exist_ok=True)
     architecture()
     training_curve()
-    style_map = ROOT / "outputs" / "encoder_eval_subset" / "style_map.png"
+    style_map = ROOT / "outputs" / "encoder_review" / "style_map.png"
     if style_map.exists():
         shutil.copy(style_map, FIG / "style_map.png")
-    results_path = ROOT / "outputs" / "bounded" / "results.json"
+    results_path = ROOT / "docs/results/transfer.json"
     if results_path.exists():
         results = json.loads(results_path.read_text())
         comparison(results)
         demo = json.loads((ROOT / "docs/audio/demo.json").read_text())
-        piano_rolls(ROOT / "outputs/bounded" / demo["pair"],
+        piano_rolls(ROOT / "outputs/review" / demo["pair"],
                     ["source", "style", "layered", "g2g"], "piano_rolls.png")
         morph_dir = ROOT / "outputs/morph" / demo["source"]
         morph_name = demo["genre"] + "_" + "+".join(demo["references"]) + "_morph"

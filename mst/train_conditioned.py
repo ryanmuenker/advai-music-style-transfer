@@ -65,6 +65,7 @@ def main():
     ap.add_argument("--lora-r", type=int, default=16)
     ap.add_argument("--seq-len", type=int, default=CONTEXT, help="tokens per training sequence")
     ap.add_argument("--steps", type=int, default=3000)
+    ap.add_argument("--stop-step", type=int, help="stop at this optimizer step while scheduling for --steps")
     ap.add_argument("--max-minutes", type=float, help="stop early after this much training time")
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--grad-accum", type=int, default=2)
@@ -76,6 +77,9 @@ def main():
     ap.add_argument("--mps-memory-fraction", type=float, default=0.6,
                     help="cap on Apple-GPU memory so an oversized batch errors out instead of freezing the machine")
     args = ap.parse_args()
+    stop_step = args.steps if args.stop_step is None else args.stop_step
+    if not 1 <= stop_step <= args.steps:
+        ap.error("--stop-step must be between 1 and --steps")
 
     device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     if device == "mps":
@@ -121,7 +125,7 @@ def main():
             step += 1
             since_eval += 1
             out_of_time = args.max_minutes is not None and time.time() - t0 > 60 * args.max_minutes
-            done = step >= args.steps or out_of_time
+            done = step >= stop_step or out_of_time
             if step % args.eval_every == 0 or done:
                 row = {"step": step, "train_loss": running / since_eval, "seconds": round(time.time() - t0),
                        **validate(model, args.data, seq_len, args.batch, device, amp, args.eval_batches)}
@@ -133,9 +137,12 @@ def main():
                 (out / "history.json").write_text(json.dumps(history, indent=2))
                 if row["valid_loss"] < best:
                     best = row["valid_loss"]
-                    model.save(out)
+                    model.save(out, step=step)
             if done:
                 break
+    final = out / f"step-{step}"
+    model.save(final, step=step)
+    print(f"final step {step} -> {final}")
     print(f"best valid loss {best:.4f} -> {args.out}")
 
 

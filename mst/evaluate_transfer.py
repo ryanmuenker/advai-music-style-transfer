@@ -8,16 +8,17 @@ import numpy as np
 import pretty_midi
 import torch
 
+from mst.benchmark import clip_hashes, digest, plan_pairs, provenance, record, reusable, write_json
 from mst.conditioned import StyledLM
 from mst.encoder import load as load_encoder
 from mst.encoder_data import WindowDataset
 from mst.evaluate_encoder import handcrafted
-from mst.g2g import busiest_window
+from mst.g2g import busiest_window, write_midi
 from mst.instruments import GENRES, palette, reference_palette
 from mst.melody import (bars_to_seconds, clip_part, controls_clip, default_start, find_bass, find_melody,
                         song_tempo, source_clip)
 from mst.metrics import content_scores
-from mst.rolls import song_notes, window
+from mst.rolls import scoring_roll
 from mst.transfer import BASE_MODEL, arrange, arrange_layered, layer_order, load_model
 
 SEEDS = 3
@@ -41,13 +42,17 @@ LABELS = {
 }
 
 
-def genre_of(path):
-    return re.match(r"XMIDI_[^_]+_([^_]+)_", Path(path).name).group(1).lower()
+def genre_of(path, fallback=None):
+    match = re.match(r"XMIDI_[^_]+_([^_]+)_", Path(path).name)
+    genre = match.group(1).lower() if match else fallback
+    if genre not in GENRES:
+        raise ValueError(f"{path}: specify --reference-genre for a reference without a known XMIDI genre")
+    return genre
 
 
 def pick_references(rolls, midi_dir, genres, per_genre):
     d = np.load(rolls)
-    names = [n for n, s in zip(d["name"], d["split"]) if s == "test"]
+    names = d["path" if "path" in d else "name"][d["split"] == "test"]
     chosen = []
     for g in genres:
         ranked = []
@@ -69,12 +74,12 @@ def retime(pm, tempo):
     return out
 
 
-def prepare(song, reference, out, bars):
+def prepare(out, inputs):
+    song, reference, genre, bars = (inputs[k] for k in ("song", "reference", "genre", "bars"))
     out.mkdir(parents=True, exist_ok=True)
     pm = pretty_midi.PrettyMIDI(song)
     melody = find_melody(pm)
     start, length = default_start(pm, melody), bars_to_seconds(pm, bars)
-    genre = genre_of(reference)
     lead, bass_program = GENRES[genre]["lead"], GENRES[genre]["bass"]
     source_clip(pm, start, length).write(str(out / "source.mid"))
     source_clip(pm, start, length, exclude=[melody]).write(str(out / "content.mid"))
@@ -84,16 +89,23 @@ def prepare(song, reference, out, bars):
     ref = pretty_midi.PrettyMIDI(reference)
     ref_len = bars_to_seconds(ref, bars)
     source_clip(ref, busiest_window(ref, ref_len), ref_len).write(str(out / "style.mid"))
-    meta = dict(song=song, reference=reference, genre=genre, melody_track=melody.name, start=start, length=length,
-                bars=bars, tempo=song_tempo(pm), lead=lead, control_programs=[p.program for p in parts if p.notes])
-    (out / "pair.json").write_text(json.dumps(meta, indent=2))
+    meta = dict(inputs, melody_index=pm.instruments.index(melody), melody_track=melody.name, start=start,
+                length=length, tempo=song_tempo(pm), lead=lead, control_programs=[p.program for p in parts if p.notes],
+                clips=clip_hashes(out))
+    write_json(out / "pair.json", meta)
     return meta
 
 
+def _roll(path, exclude_program=None):
+    pm = pretty_midi.PrettyMIDI(str(path))
+    if exclude_program is not None:
+        pm.instruments = [i for i in pm.instruments if i.is_drum or i.program != exclude_program]
+    return torch.from_numpy(scoring_roll(pm))
+
+
 @torch.no_grad()
-def embed_clip(path, encoder, device):
-    notes = song_notes(pretty_midi.PrettyMIDI(str(path)))
-    return encoder(torch.from_numpy(window(notes, 0))[None].to(device))[0]
+def embed_clip(path, encoder, device, exclude_program=None):
+    return encoder(_roll(path, exclude_program)[None].to(device))[0]
 
 
 def rerank(pairs, encoder_path):
@@ -104,17 +116,35 @@ def rerank(pairs, encoder_path):
         if not all(c.exists() for c in candidates):
             continue
         target = embed_clip(d / "style.mid", encoder, device)
-        sims = [float(torch.cosine_similarity(embed_clip(c, encoder, device), target, dim=0)) for c in candidates]
+        sims = [float(torch.cosine_similarity(embed_clip(c, encoder, device, meta["lead"]), target, dim=0))
+                for c in candidates]
         best = int(np.argmax(sims))
-        (d / "ref_rerank.mid").write_bytes(candidates[best].read_bytes())
-        (d / "rerank.json").write_text(json.dumps({"similarities": sims, "chosen": best}))
+        tmp = d / "ref_rerank.tmp.mid"
+        tmp.write_bytes(candidates[best].read_bytes())
+        path = d / "ref_rerank.mid"
+        tmp.replace(path)
+        selection = dict(similarities=sims, chosen=best, encoder_sha256=digest(encoder_path), exclude=meta["lead"],
+                         candidates=[digest(c) for c in candidates])
+        write_json(d / "rerank.json", selection)
+        record(path, {**provenance(candidates[best]), "selection": selection})
 
 
 def generate(pairs, systems, conditioned_path, encoder_path, seed, top_p):
     loaded = {}
+    failures = []
+    adapter = Path(conditioned_path)
+    weights = None
     for system in systems:
         spec = AMT_SYSTEMS[system]
-        todo = [(d, m) for d, m in pairs if not (d / f"{system}.mid").exists()]
+        settings = dict(sampler="bounded-v2", seed=spec.get("seed", seed), top_p=top_p, model=BASE_MODEL,
+                        palette=spec["palette"])
+        if spec["model"] == "conditioned":
+            if weights is None:
+                weights = {p: digest(adapter / p) for p in
+                           ("config.json", "style.pt", "adapter/adapter_config.json", "adapter/adapter_model.safetensors")}
+            settings["model"] = weights
+            settings["encoder_sha256"] = digest(encoder_path) if spec["style"] else None
+        todo = [(d, m) for d, m in pairs if not reusable(d / f"{system}.mid", settings)]
         if not todo:
             continue
         key = spec["model"]
@@ -132,25 +162,33 @@ def generate(pairs, systems, conditioned_path, encoder_path, seed, top_p):
                        "reference": lambda: reference_palette(pretty_midi.PrettyMIDI(str(d / "style.mid")), meta["lead"], bass),
                        "layered": lambda: reference_palette(pretty_midi.PrettyMIDI(str(d / "style.mid")), meta["lead"], bass),
                        None: lambda: None}[spec["palette"]]()
-            torch.manual_seed(spec.get("seed", seed))
+            torch.manual_seed(settings["seed"])
             t0 = time.time()
             try:
                 if spec["palette"] == "layered":
+                    if not allowed:
+                        failures.append(dict(pair=d.name, system=system, reason="no eligible reference instruments"))
+                        continue
                     order = layer_order(pretty_midi.PrettyMIDI(str(d / "style.mid")), allowed)
                     result = arrange_layered(lm, d / "controls.mid", meta["length"], meta["control_programs"],
                                              order, top_p, d / "layers.pt")
                 else:
                     result = arrange(lm, d / "controls.mid", meta["length"], meta["control_programs"], allowed, top_p)
-            except AssertionError:
-                print(f"{d.name} {system} produced an invalid event sequence; skipped", flush=True)
+            except (TimeoutError, AssertionError) as error:
+                reason = "sampling timeout" if isinstance(error, TimeoutError) else "invalid event sequence"
+                failures.append(dict(pair=d.name, system=system, reason=reason))
+                print(f"{d.name} {system}: {reason}; skipped", flush=True)
                 continue
-            tmp = d / f"{system}.tmp.mid"
+            path = d / f"{system}.mid"
+            tmp = d / f"{system}.raw.mid"
             result.save(str(tmp))
-            retime(pretty_midi.PrettyMIDI(str(tmp)), meta["tempo"]).write(str(d / f"{system}.mid"))
+            write_midi(retime(pretty_midi.PrettyMIDI(str(tmp)), meta["tempo"]), path)
+            record(path, settings)
             tmp.unlink()
             if system == "layered":
-                (d / "layers.pt").unlink()
+                (d / "layers.pt").unlink(missing_ok=True)
             print(f"{d.name} {system} {time.time() - t0:.0f}s", flush=True)
+    return failures
 
 
 def run_g2g(pairs):
@@ -158,25 +196,25 @@ def run_g2g(pairs):
 
     from mst.g2g import merge
     from mst.g2g_api import transfer
+    failures = []
     for d, meta in pairs:
         if (d / "g2g.mid").exists():
             continue
         try:
             raw = transfer(pretty_midi.PrettyMIDI(str(d / "content.mid")), pretty_midi.PrettyMIDI(str(d / "style.mid")))
         except RuntimeError as e:
+            failures.append(dict(pair=d.name, system="g2g", reason=str(e)))
             print(f"{d.name} g2g failed: {e}", flush=True)
             continue
-        raw.write(str(d / "g2g_raw.mid"))
+        write_midi(raw, d / "g2g_raw.mid")
         merge(SimpleNamespace(pair_dir=str(d), genre=meta["genre"]))
+        record(d / "g2g.mid", dict(sampler="external", model="v01_drums", temperature=0.6))
         time.sleep(3)
+    return failures
 
 
 def profile(path, exclude_program=None):
-    pm = pretty_midi.PrettyMIDI(str(path))
-    if exclude_program is not None:
-        pm.instruments = [i for i in pm.instruments if i.is_drum or i.program != exclude_program]
-    notes = song_notes(pm)
-    roll = torch.from_numpy(window(notes, 0))
+    roll = _roll(path, exclude_program)
     feats, _, _ = handcrafted([(roll, 0, 0)])
     channels = set(np.flatnonzero((roll == 1).sum((1, 2)).numpy() >= 4).tolist())
     return feats[0], channels, roll
@@ -205,13 +243,14 @@ def score(pairs, systems, rolls, encoder_path):
     rows = []
     for d, meta in pairs:
         source = pretty_midi.PrettyMIDI(str(d / "source.mid"))
+        accompaniment = pretty_midi.PrettyMIDI(str(d / "content.mid"))
         for system in systems:
             path = d / f"{system}.mid"
             if not path.exists():
                 continue
             output = pretty_midi.PrettyMIDI(str(path))
-            content = content_scores(source, output, meta["melody_track"], meta["control_programs"]
-                                     if system != "g2g" else [meta["lead"]])
+            excluded = meta["control_programs"] if system != "g2g" else [meta["lead"]]
+            content = content_scores(source, output, accompaniment, excluded)
             f, ch, roll = profile(path, exclude_program=meta["lead"])
             f, e = (f - mean) / std, enc(roll)
             own = refs[meta["reference"]]
@@ -220,6 +259,9 @@ def score(pairs, systems, rolls, encoder_path):
             target = ref_names.index(meta["reference"])
             rows.append(dict(
                 pair=d.name, system=system, genre=meta["genre"], **content,
+                generation=provenance(path),
+                pitched_notes_outside_controls=sum(len(i.notes) for i in output.instruments
+                                                   if not i.is_drum and i.program not in excluded),
                 notes=sum(len(i.notes) for i in output.instruments),
                 instrument_overlap=len(ch & own[1]) / max(1, len(ch | own[1])),
                 profile_similarity=prof[target], profile_retrieval=float(int(np.argmax(prof)) == target),
@@ -248,41 +290,54 @@ def main():
     ap = argparse.ArgumentParser(description="Compare style-transfer systems on (song, reference) pairs")
     ap.add_argument("--songs", nargs="+", required=True)
     ap.add_argument("--references", nargs="*", help="reference MIDIs; picked from the XMIDI test split if omitted")
+    ap.add_argument("--reference-genre", choices=sorted(GENRES), help="genre for references with ordinary filenames")
     ap.add_argument("--genres", nargs="+", default=["rock", "jazz", "classical", "country"])
     ap.add_argument("--per-genre", type=int, default=1)
     ap.add_argument("--midi-dir", default="data/raw/xmidi_subset")
     ap.add_argument("--rolls", default="data/rolls/xmidi_subset.npz")
     ap.add_argument("--encoder", default="checkpoints/style_encoder_subset.pt")
     ap.add_argument("--conditioned", default="checkpoints/amt-style")
-    ap.add_argument("--systems", nargs="+", default=["g2g", "amt_palette", "ref", "ours", "ours_no_style"],
+    ap.add_argument("--systems", nargs="+", default=["amt_palette", "ref", "ours", "ours_no_style"],
+                    help="Local only by default. Explicit g2g sends excerpts to the public Groove2Groove service.",
                     choices=["amt_free", "amt_palette", "ref", "layered", "ours", "ours_no_style", "g2g"])
     ap.add_argument("--bars", type=int, default=8)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--top-p", type=float, default=0.95)
-    ap.add_argument("--out", default="outputs/bounded")
-    ap.add_argument("--score-only", action="store_true")
+    ap.add_argument("--out", default="outputs/benchmark")
+    ap.add_argument("--score-only", action="store_true", help="score saved arrangements without changing them")
     args = ap.parse_args()
 
     out = Path(args.out)
     references = args.references or pick_references(args.rolls, args.midi_dir, args.genres, args.per_genre)
-    pairs = []
-    for song in args.songs:
-        for ref in references:
-            d = out / f"{Path(song).stem}__{Path(ref).stem}"
-            meta = json.loads((d / "pair.json").read_text()) if (d / "pair.json").exists() else prepare(song, ref, d, args.bars)
-            pairs.append((d, meta))
+    if not references or args.bars < 1:
+        ap.error("Select at least one reference and a positive number of bars")
+    try:
+        genres = {ref: genre_of(ref, args.reference_genre) for ref in references}
+        plan = plan_pairs(args.songs, references, out, args.bars, genres, args.score_only)
+    except ValueError as error:
+        ap.error(str(error))
+    pairs = [(d, meta if "length" in meta else prepare(d, meta)) for d, meta in plan.items()]
     print(f"{len(pairs)} pairs: {len(args.songs)} songs x {len(references)} references", flush=True)
     amt = [x for s in args.systems if s != "g2g" for x in ([f"ref_s{k}" for k in range(SEEDS)] if s == "ref" else [s])]
     if not args.score_only:
+        failures = generate(pairs, amt, args.conditioned, args.encoder, args.seed, args.top_p)
+        if "ref" in args.systems:
+            rerank(pairs, args.encoder)
         if "g2g" in args.systems:
-            run_g2g(pairs)
-        generate(pairs, amt, args.conditioned, args.encoder, args.seed, args.top_p)
-    rerank(pairs, args.encoder)
+            failures.extend(run_g2g(pairs))
+        for failure in failures:
+            write_json(out / failure["pair"] / f"{failure['system']}.failure.json", failure)
 
     rows, n_refs = score(pairs, list(LABELS), args.rolls, args.encoder)
     summary, table = summarise(rows, n_refs)
-    (out / "results.json").write_text(json.dumps({"summary": summary, "rows": rows, "references": references,
-                                                "sampler": "bounded", "seed": args.seed, "top_p": args.top_p}, indent=2))
+    failures = [json.loads(path.read_text()) for d, _ in pairs for path in sorted(d.glob("*.failure.json"))
+                if not (d / path.name.replace(".failure.json", ".mid")).exists()]
+    if failures:
+        table += "\nIncomplete comparison:\n" + "\n".join(
+            f"- {f['pair']} / {f['system']}: {f['reason']}" for f in failures)
+    write_json(out / "results.json", dict(summary=summary, rows=rows, references=references,
+                                          scoring_encoder_sha256=digest(args.encoder), failures=failures,
+                                          inputs={d.name: meta for d, meta in pairs}))
     (out / "results.md").write_text(table + "\n")
     print(table)
 

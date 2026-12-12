@@ -78,6 +78,16 @@
       "genre": "rock",
       "content": 0.9124894493860587,
       "harmony_generated": 0.0,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "genre",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "e3c24f3c9aabe3035c7020d76d363e53a247b497641c9a6350c6398820676465"
+      },
+      "pitched_notes_outside_controls": 0,
       "notes": 270,
       "instrument_overlap": 0.4,
       "profile_similarity": 0.0055427588522434235,
@@ -91,6 +101,21 @@
       "genre": "rock",
       "content": 0.9124894493860587,
       "harmony_generated": 0.0,
+      "generation": {
+        "sampler": "bounded-v2",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": {
+          "config.json": "7c67241724484716f03b9c2e02b4fa5744cde9383017a96f7c7787e59cb8c8d0",
+          "style.pt": "1bfeda5d19750ca4de5b793ecf0c7dacc45548eaedd578e96615954bdd53675b",
+          "adapter/adapter_config.json": "c99b1eb83df4b38cf5b1760e280513488f71bacf35b3ddc0f690fb8a7dc2112b",
+          "adapter/adapter_model.safetensors": "896ec20886200ff85f2c801600d8a5fbeac45d7db469c645142b0758728c10fb"
+        },
+        "palette": null,
+        "encoder_sha256": null,
+        "midi_sha256": "9446a7a9648006873ddbd76d3b7c521fe16cff61a1161ad6d1ddeb3dd36501df"
+      },
+      "pitched_notes_outside_controls": 0,
       "notes": 234,
       "instrument_overlap": 0.4,
       "profile_similarity": -0.00883314199745655,
@@ -104,6 +129,21 @@
       "genre": "rock",
       "content": 0.9124894493860587,
       "harmony_generated": 0.0,
+      "generation": {
+        "sampler": "bounded-v2",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": {
+          "config.json": "7c67241724484716f03b9c2e02b4fa5744cde9383017a96f7c7787e59cb8c8d0",
+          "style.pt": "1bfeda5d19750ca4de5b793ecf0c7dacc45548eaedd578e96615954bdd53675b",
+          "adapter/adapter_config.json": "c99b1eb83df4b38cf5b1760e280513488f71bacf35b3ddc0f690fb8a7dc2112b",
+          "adapter/adapter_model.safetensors": "896ec20886200ff85f2c801600d8a5fbeac45d7db469c645142b0758728c10fb"
+        },
+        "palette": null,
+        "encoder_sha256": "5f07a911421288394bbd074e544669fe5bc608c3540652b5a327a00aa6592fe6",
+        "midi_sha256": "823ebb1dce59202234f14d39fd0f01727ad513e39ceee5a67abaa229b1b8fb56"
+      },
+      "pitched_notes_outside_controls": 0,
       "notes": 252,
       "instrument_overlap": 0.4,
       "profile_similarity": 0.008238458074629307,
@@ -117,6 +157,16 @@
       "genre": "rock",
       "content": 0.9124894493860587,
       "harmony_generated": 0.0,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "reference",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "e3c24f3c9aabe3035c7020d76d363e53a247b497641c9a6350c6398820676465"
+      },
+      "pitched_notes_outside_controls": 0,
       "notes": 270,
       "instrument_overlap": 0.4,
       "profile_similarity": 0.0055427588522434235,
@@ -130,6 +180,31 @@
       "genre": "rock",
       "content": 0.9124894493860587,
       "harmony_generated": 0.0,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 2,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "reference",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "0ec59908fa1672a60ab409ef629b269620e08f11869d1d10c3397a5958cc0060",
+        "selection": {
+          "similarities": [
+            0.10419327020645142,
+            0.4042414724826813,
+            0.5802456140518188
+          ],
+          "chosen": 2,
+          "encoder_sha256": "5f07a911421288394bbd074e544669fe5bc608c3540652b5a327a00aa6592fe6",
+          "exclude": 29,
+          "candidates": [
+            "e3c24f3c9aabe3035c7020d76d363e53a247b497641c9a6350c6398820676465",
+            "fe17bd939bd5b0f235df7ed8af8cbe50a399c5e25fd6b710dd4c6dc29bf8bdcf",
+            "0ec59908fa1672a60ab409ef629b269620e08f11869d1d10c3397a5958cc0060"
+          ]
+        }
+      },
+      "pitched_notes_outside_controls": 0,
       "notes": 330,
       "instrument_overlap": 0.4,
       "profile_similarity": 0.03766145557165146,
@@ -143,6 +218,16 @@
       "genre": "rock",
       "content": 0.8288230729741729,
       "harmony_generated": 0.6882866109502267,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "layered",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "66b2c960ee1c57ad697e1354481e8a8e70fbac3229440f9100c86033e29ba52e"
+      },
+      "pitched_notes_outside_controls": 859,
       "notes": 1129,
       "instrument_overlap": 1.0,
       "profile_similarity": 0.9643198847770691,
@@ -156,6 +241,14 @@
       "genre": "rock",
       "content": 0.917904112145779,
       "harmony_generated": 0.9067009621044887,
+      "generation": {
+        "sampler": "external",
+        "model": "v01_drums",
+        "temperature": 0.6,
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "8b0dc64518417686f34803081dbf0b038cefa20c9d381ebeef7180afb5b2a465"
+      },
+      "pitched_notes_outside_controls": 642,
       "notes": 851,
       "instrument_overlap": 1.0,
       "profile_similarity": 0.9676366448402405,
@@ -169,6 +262,16 @@
       "genre": "jazz",
       "content": 0.9124894493860587,
       "harmony_generated": 0.0,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "genre",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "c7b8d267a48c7bdbb15227e6e64667fb189f06251580c2969449f9e590651cf5"
+      },
+      "pitched_notes_outside_controls": 0,
       "notes": 314,
       "instrument_overlap": 0.4,
       "profile_similarity": -0.3027029037475586,
@@ -182,6 +285,21 @@
       "genre": "jazz",
       "content": 0.9124894493860587,
       "harmony_generated": 0.0,
+      "generation": {
+        "sampler": "bounded-v2",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": {
+          "config.json": "7c67241724484716f03b9c2e02b4fa5744cde9383017a96f7c7787e59cb8c8d0",
+          "style.pt": "1bfeda5d19750ca4de5b793ecf0c7dacc45548eaedd578e96615954bdd53675b",
+          "adapter/adapter_config.json": "c99b1eb83df4b38cf5b1760e280513488f71bacf35b3ddc0f690fb8a7dc2112b",
+          "adapter/adapter_model.safetensors": "896ec20886200ff85f2c801600d8a5fbeac45d7db469c645142b0758728c10fb"
+        },
+        "palette": null,
+        "encoder_sha256": null,
+        "midi_sha256": "49aaa21ffc75b79c119f5194d73196f7fb9000a02a414d73c50391878ef59b91"
+      },
+      "pitched_notes_outside_controls": 0,
       "notes": 298,
       "instrument_overlap": 0.4,
       "profile_similarity": -0.3253459334373474,
@@ -195,6 +313,21 @@
       "genre": "jazz",
       "content": 0.9124894493860587,
       "harmony_generated": 0.0,
+      "generation": {
+        "sampler": "bounded-v2",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": {
+          "config.json": "7c67241724484716f03b9c2e02b4fa5744cde9383017a96f7c7787e59cb8c8d0",
+          "style.pt": "1bfeda5d19750ca4de5b793ecf0c7dacc45548eaedd578e96615954bdd53675b",
+          "adapter/adapter_config.json": "c99b1eb83df4b38cf5b1760e280513488f71bacf35b3ddc0f690fb8a7dc2112b",
+          "adapter/adapter_model.safetensors": "896ec20886200ff85f2c801600d8a5fbeac45d7db469c645142b0758728c10fb"
+        },
+        "palette": null,
+        "encoder_sha256": "5f07a911421288394bbd074e544669fe5bc608c3540652b5a327a00aa6592fe6",
+        "midi_sha256": "86f889be1b3ba439a733fc2f5df9819697cb631db82410dfb528801da75fbc28"
+      },
+      "pitched_notes_outside_controls": 0,
       "notes": 369,
       "instrument_overlap": 0.4,
       "profile_similarity": -0.29083237051963806,
@@ -208,6 +341,16 @@
       "genre": "jazz",
       "content": 0.9124894493860587,
       "harmony_generated": 0.0,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "reference",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "c7b8d267a48c7bdbb15227e6e64667fb189f06251580c2969449f9e590651cf5"
+      },
+      "pitched_notes_outside_controls": 0,
       "notes": 314,
       "instrument_overlap": 0.4,
       "profile_similarity": -0.3027029037475586,
@@ -221,6 +364,31 @@
       "genre": "jazz",
       "content": 0.9703126088548667,
       "harmony_generated": 0.9208807929933167,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 1,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "reference",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "aec3254a9d028d325b73a0569ec70c5f5c8885dadd9d4cbdb22cce0a465299c3",
+        "selection": {
+          "similarities": [
+            -0.03985646367073059,
+            0.2835392951965332,
+            -0.0023614130914211273
+          ],
+          "chosen": 1,
+          "encoder_sha256": "5f07a911421288394bbd074e544669fe5bc608c3540652b5a327a00aa6592fe6",
+          "exclude": 66,
+          "candidates": [
+            "c7b8d267a48c7bdbb15227e6e64667fb189f06251580c2969449f9e590651cf5",
+            "aec3254a9d028d325b73a0569ec70c5f5c8885dadd9d4cbdb22cce0a465299c3",
+            "d6d8d29d07334d8a6c6347cc508facb43eae4d2ee474d46ecf564fe031b2de06"
+          ]
+        }
+      },
+      "pitched_notes_outside_controls": 184,
       "notes": 306,
       "instrument_overlap": 0.4,
       "profile_similarity": -0.24287161231040955,
@@ -234,6 +402,16 @@
       "genre": "jazz",
       "content": 0.899758482908574,
       "harmony_generated": 0.779884698595554,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "layered",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "2a0c76d0befbd7b09492e85cfbc9bfcfaf706c682833ae77bc076a3e71766328"
+      },
+      "pitched_notes_outside_controls": 665,
       "notes": 979,
       "instrument_overlap": 1.0,
       "profile_similarity": 0.7467018365859985,
@@ -247,6 +425,14 @@
       "genre": "jazz",
       "content": 0.918274647652704,
       "harmony_generated": 0.9142377372864645,
+      "generation": {
+        "sampler": "external",
+        "model": "v01_drums",
+        "temperature": 0.6,
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "33b6f94294c770572e40583495566bae98aba521172f5561538302fc410258c4"
+      },
+      "pitched_notes_outside_controls": 372,
       "notes": 509,
       "instrument_overlap": 1.0,
       "profile_similarity": 0.9121202230453491,
@@ -260,6 +446,16 @@
       "genre": "classical",
       "content": 0.9283639823294875,
       "harmony_generated": 0.6215066828307175,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "genre",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "7e9b6cabdba33685a2f184f84a15f8a3257056ed7238463e367fb38bd9f410c3"
+      },
+      "pitched_notes_outside_controls": 58,
       "notes": 180,
       "instrument_overlap": 0.3333333333333333,
       "profile_similarity": 0.3345058560371399,
@@ -273,6 +469,21 @@
       "genre": "classical",
       "content": 0.8989551283256239,
       "harmony_generated": 0.14643004539061158,
+      "generation": {
+        "sampler": "bounded-v2",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": {
+          "config.json": "7c67241724484716f03b9c2e02b4fa5744cde9383017a96f7c7787e59cb8c8d0",
+          "style.pt": "1bfeda5d19750ca4de5b793ecf0c7dacc45548eaedd578e96615954bdd53675b",
+          "adapter/adapter_config.json": "c99b1eb83df4b38cf5b1760e280513488f71bacf35b3ddc0f690fb8a7dc2112b",
+          "adapter/adapter_model.safetensors": "896ec20886200ff85f2c801600d8a5fbeac45d7db469c645142b0758728c10fb"
+        },
+        "palette": null,
+        "encoder_sha256": null,
+        "midi_sha256": "a86b973e9177b0a62b8079fbe806f8fed1ad92cb4263a13299c2553b9aa54d76"
+      },
+      "pitched_notes_outside_controls": 9,
       "notes": 131,
       "instrument_overlap": 0.3333333333333333,
       "profile_similarity": 0.21453352272510529,
@@ -286,6 +497,21 @@
       "genre": "classical",
       "content": 0.9086617668882768,
       "harmony_generated": 0.03665629783413503,
+      "generation": {
+        "sampler": "bounded-v2",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": {
+          "config.json": "7c67241724484716f03b9c2e02b4fa5744cde9383017a96f7c7787e59cb8c8d0",
+          "style.pt": "1bfeda5d19750ca4de5b793ecf0c7dacc45548eaedd578e96615954bdd53675b",
+          "adapter/adapter_config.json": "c99b1eb83df4b38cf5b1760e280513488f71bacf35b3ddc0f690fb8a7dc2112b",
+          "adapter/adapter_model.safetensors": "896ec20886200ff85f2c801600d8a5fbeac45d7db469c645142b0758728c10fb"
+        },
+        "palette": null,
+        "encoder_sha256": "5f07a911421288394bbd074e544669fe5bc608c3540652b5a327a00aa6592fe6",
+        "midi_sha256": "5f3989cd2d0ee6096d6d65216727d8a2bbca7df31dfde6d3ca66825070d9071f"
+      },
+      "pitched_notes_outside_controls": 1,
       "notes": 123,
       "instrument_overlap": 0.16666666666666666,
       "profile_similarity": 0.11413291841745377,
@@ -299,6 +525,16 @@
       "genre": "classical",
       "content": 0.8364658047590856,
       "harmony_generated": 0.6080063697407738,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "reference",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "acffd9b01525aeff3d4f77781f64b0a629e26faebb5683de5a6010effb8c6bf1"
+      },
+      "pitched_notes_outside_controls": 98,
       "notes": 220,
       "instrument_overlap": 0.16666666666666666,
       "profile_similarity": 0.3739449679851532,
@@ -312,6 +548,31 @@
       "genre": "classical",
       "content": 0.9149387281878817,
       "harmony_generated": 0.7918277669759174,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 1,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "reference",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "9cf028e57d25df33aad9a6f9c106c4334a0ec37736668ed8813c4d78dec2064d",
+        "selection": {
+          "similarities": [
+            0.259146511554718,
+            0.3220440745353699,
+            0.2826392352581024
+          ],
+          "chosen": 1,
+          "encoder_sha256": "5f07a911421288394bbd074e544669fe5bc608c3540652b5a327a00aa6592fe6",
+          "exclude": 40,
+          "candidates": [
+            "acffd9b01525aeff3d4f77781f64b0a629e26faebb5683de5a6010effb8c6bf1",
+            "9cf028e57d25df33aad9a6f9c106c4334a0ec37736668ed8813c4d78dec2064d",
+            "f3592b11daebb14f18ce8029c0358d0f84773f921f9d7f528d75e19e9ac99519"
+          ]
+        }
+      },
+      "pitched_notes_outside_controls": 376,
       "notes": 498,
       "instrument_overlap": 0.16666666666666666,
       "profile_similarity": 0.5585644841194153,
@@ -325,6 +586,16 @@
       "genre": "classical",
       "content": 0.9510694150280806,
       "harmony_generated": 0.934139198886204,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "layered",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "0c2e35c2d93460dc82372942b17743cc2e4f9a5eba57633280acfb10605cfd95"
+      },
+      "pitched_notes_outside_controls": 859,
       "notes": 991,
       "instrument_overlap": 0.8333333333333334,
       "profile_similarity": 0.8945791721343994,
@@ -338,6 +609,14 @@
       "genre": "classical",
       "content": 0.9016363725346375,
       "harmony_generated": 0.8389736682266175,
+      "generation": {
+        "sampler": "external",
+        "model": "v01_drums",
+        "temperature": 0.6,
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "b4dc2e3ccba36eac111fd966bdef784cc41a80dcb054b85c588afb200bbaaa69"
+      },
+      "pitched_notes_outside_controls": 603,
       "notes": 748,
       "instrument_overlap": 1.0,
       "profile_similarity": 0.9786810278892517,
@@ -351,6 +630,16 @@
       "genre": "country",
       "content": 0.8994882404437083,
       "harmony_generated": 0.6626622426039052,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "genre",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "a85006b4d12b64d29d528cef839d08997e3f5b03eb135ecb69d5f8885488a900"
+      },
+      "pitched_notes_outside_controls": 225,
       "notes": 545,
       "instrument_overlap": 0.5,
       "profile_similarity": 0.04940691590309143,
@@ -364,6 +653,21 @@
       "genre": "country",
       "content": 0.9124894493860587,
       "harmony_generated": 0.0,
+      "generation": {
+        "sampler": "bounded-v2",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": {
+          "config.json": "7c67241724484716f03b9c2e02b4fa5744cde9383017a96f7c7787e59cb8c8d0",
+          "style.pt": "1bfeda5d19750ca4de5b793ecf0c7dacc45548eaedd578e96615954bdd53675b",
+          "adapter/adapter_config.json": "c99b1eb83df4b38cf5b1760e280513488f71bacf35b3ddc0f690fb8a7dc2112b",
+          "adapter/adapter_model.safetensors": "896ec20886200ff85f2c801600d8a5fbeac45d7db469c645142b0758728c10fb"
+        },
+        "palette": null,
+        "encoder_sha256": null,
+        "midi_sha256": "b2ff169654e230c6995dbdabe28dcd62a68c8a0271aca68b27daf4748bfa15cf"
+      },
+      "pitched_notes_outside_controls": 0,
       "notes": 282,
       "instrument_overlap": 0.3333333333333333,
       "profile_similarity": -0.2901616394519806,
@@ -377,6 +681,21 @@
       "genre": "country",
       "content": 0.9124894493860587,
       "harmony_generated": 0.0,
+      "generation": {
+        "sampler": "bounded-v2",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": {
+          "config.json": "7c67241724484716f03b9c2e02b4fa5744cde9383017a96f7c7787e59cb8c8d0",
+          "style.pt": "1bfeda5d19750ca4de5b793ecf0c7dacc45548eaedd578e96615954bdd53675b",
+          "adapter/adapter_config.json": "c99b1eb83df4b38cf5b1760e280513488f71bacf35b3ddc0f690fb8a7dc2112b",
+          "adapter/adapter_model.safetensors": "896ec20886200ff85f2c801600d8a5fbeac45d7db469c645142b0758728c10fb"
+        },
+        "palette": null,
+        "encoder_sha256": "5f07a911421288394bbd074e544669fe5bc608c3540652b5a327a00aa6592fe6",
+        "midi_sha256": "4f4b7ccde68ad04e06b36e488f96175f0a2a9c3fe373d28b009e1ca4ee02fe37"
+      },
+      "pitched_notes_outside_controls": 0,
       "notes": 282,
       "instrument_overlap": 0.3333333333333333,
       "profile_similarity": -0.29024961590766907,
@@ -390,6 +709,16 @@
       "genre": "country",
       "content": 0.8994882404437083,
       "harmony_generated": 0.6626622426039052,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "reference",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "a85006b4d12b64d29d528cef839d08997e3f5b03eb135ecb69d5f8885488a900"
+      },
+      "pitched_notes_outside_controls": 225,
       "notes": 545,
       "instrument_overlap": 0.5,
       "profile_similarity": 0.04940691590309143,
@@ -403,6 +732,31 @@
       "genre": "country",
       "content": 0.8994882404437083,
       "harmony_generated": 0.6626622426039052,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "reference",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "a85006b4d12b64d29d528cef839d08997e3f5b03eb135ecb69d5f8885488a900",
+        "selection": {
+          "similarities": [
+            0.40513119101524353,
+            0.1708274930715561,
+            0.040116868913173676
+          ],
+          "chosen": 0,
+          "encoder_sha256": "5f07a911421288394bbd074e544669fe5bc608c3540652b5a327a00aa6592fe6",
+          "exclude": 110,
+          "candidates": [
+            "a85006b4d12b64d29d528cef839d08997e3f5b03eb135ecb69d5f8885488a900",
+            "8b9004b3b0fff4179f2de39044fdf1d58c1e8c9951c6fc4f1ad2869b02d403f4",
+            "f339b8f8e460264e173c0575a9507f4f02bee809940548905aebb1c6ec107418"
+          ]
+        }
+      },
+      "pitched_notes_outside_controls": 225,
       "notes": 545,
       "instrument_overlap": 0.5,
       "profile_similarity": 0.04940691590309143,
@@ -416,6 +770,16 @@
       "genre": "country",
       "content": 0.9177921256787632,
       "harmony_generated": 0.8739080504129876,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "layered",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "8ea7d628df8a6910a7d8457950c1f034a5ddb14d9efeec5e75a39485cf5ce103"
+      },
+      "pitched_notes_outside_controls": 1155,
       "notes": 1427,
       "instrument_overlap": 1.0,
       "profile_similarity": 0.9019817113876343,
@@ -429,6 +793,14 @@
       "genre": "country",
       "content": 0.9168272168856708,
       "harmony_generated": 0.8825264340542208,
+      "generation": {
+        "sampler": "external",
+        "model": "v01_drums",
+        "temperature": 0.6,
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "73845ff5517c2b0ac881933b827e5e059fe6371b9b02261939242e9f6a062139"
+      },
+      "pitched_notes_outside_controls": 696,
       "notes": 853,
       "instrument_overlap": 1.0,
       "profile_similarity": 0.9795888066291809,
@@ -442,6 +814,16 @@
       "genre": "rock",
       "content": 0.898784656461286,
       "harmony_generated": 0.0,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "genre",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "ecef569bee5f56972018c36c1f84a388b5363145287ef2dcb0a18e67245c285c"
+      },
+      "pitched_notes_outside_controls": 0,
       "notes": 469,
       "instrument_overlap": 0.4,
       "profile_similarity": 0.07940389961004257,
@@ -455,6 +837,16 @@
       "genre": "rock",
       "content": 0.8022794857893951,
       "harmony_generated": 0.7197155174975984,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "layered",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "80df438fb8e4fa7a4c14d61c0fed4d7fcdfbc284de5b5303c3643b292afdefea"
+      },
+      "pitched_notes_outside_controls": 877,
       "notes": 1343,
       "instrument_overlap": 1.0,
       "profile_similarity": 0.9148918986320496,
@@ -468,6 +860,14 @@
       "genre": "rock",
       "content": 0.8726928169840261,
       "harmony_generated": 0.8616897817497134,
+      "generation": {
+        "sampler": "external",
+        "model": "v01_drums",
+        "temperature": 0.6,
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "39ac2e86b0059a2c8d36cb8d67079a7323688503f53bfb58a3f81f6dfb5697da"
+      },
+      "pitched_notes_outside_controls": 619,
       "notes": 871,
       "instrument_overlap": 1.0,
       "profile_similarity": 0.9683349132537842,
@@ -481,6 +881,16 @@
       "genre": "jazz",
       "content": 0.898784656461286,
       "harmony_generated": 0.0,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "genre",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "068dc5739a4626551de56e07ed1d6b475001a795d13002f1238e08a31511d647"
+      },
+      "pitched_notes_outside_controls": 0,
       "notes": 470,
       "instrument_overlap": 0.4,
       "profile_similarity": -0.24204008281230927,
@@ -494,6 +904,16 @@
       "genre": "jazz",
       "content": 0.8414906383824832,
       "harmony_generated": 0.7435607733255062,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "layered",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "d8499932c28c34069d65a12573cb3913ad133d8576649eae09785e04d2959522"
+      },
+      "pitched_notes_outside_controls": 859,
       "notes": 1329,
       "instrument_overlap": 1.0,
       "profile_similarity": 0.7278897762298584,
@@ -507,6 +927,14 @@
       "genre": "jazz",
       "content": 0.9289511788747482,
       "harmony_generated": 0.924590334561081,
+      "generation": {
+        "sampler": "external",
+        "model": "v01_drums",
+        "temperature": 0.6,
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "30d7416a39a86fb85d3d9be823368ab45b62ba0ea3cdfbc8e353f7909705bed6"
+      },
+      "pitched_notes_outside_controls": 279,
       "notes": 411,
       "instrument_overlap": 1.0,
       "profile_similarity": 0.9033116698265076,
@@ -520,6 +948,16 @@
       "genre": "classical",
       "content": 0.9203397388149892,
       "harmony_generated": 0.8169325900865981,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "genre",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "5c90423d54841be22aab2f30ceb4f9bc1beb999cdb883cde71b1c85f087a86af"
+      },
+      "pitched_notes_outside_controls": 220,
       "notes": 360,
       "instrument_overlap": 0.16666666666666666,
       "profile_similarity": 0.49294403195381165,
@@ -533,6 +971,16 @@
       "genre": "classical",
       "content": 0.789747545172713,
       "harmony_generated": 0.7185747265524838,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "layered",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "ad8d33620ae7c5b3eefb9d852185423428b116d600c759166c68bb3060a6d926"
+      },
+      "pitched_notes_outside_controls": 1586,
       "notes": 2181,
       "instrument_overlap": 0.8333333333333334,
       "profile_similarity": 0.8644466400146484,
@@ -546,6 +994,14 @@
       "genre": "classical",
       "content": 0.844941612693263,
       "harmony_generated": 0.8121960901798472,
+      "generation": {
+        "sampler": "external",
+        "model": "v01_drums",
+        "temperature": 0.6,
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "f1fb4cadd91941b330f5a03322cb454385b566832c82596066b0459f3c1578d2"
+      },
+      "pitched_notes_outside_controls": 707,
       "notes": 875,
       "instrument_overlap": 1.0,
       "profile_similarity": 0.9737461805343628,
@@ -559,6 +1015,16 @@
       "genre": "country",
       "content": 0.9394967965938668,
       "harmony_generated": 0.9157620734584412,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "genre",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "d3d051ca6bca0d66714fbaae52d68fc173fb2c265de31079802a42a1177ce1bb"
+      },
+      "pitched_notes_outside_controls": 261,
       "notes": 668,
       "instrument_overlap": 0.5,
       "profile_similarity": 0.07581352442502975,
@@ -572,6 +1038,16 @@
       "genre": "country",
       "content": 0.9012804232284617,
       "harmony_generated": 0.8116303582038964,
+      "generation": {
+        "sampler": "bounded",
+        "seed": 0,
+        "top_p": 0.95,
+        "model": "stanford-crfm/music-small-800k",
+        "palette": "layered",
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "fa2ce66088da2c1217211b34348b269fa2960ce6f9abacc47a0dc5762951dddf"
+      },
+      "pitched_notes_outside_controls": 792,
       "notes": 1518,
       "instrument_overlap": 1.0,
       "profile_similarity": 0.6466532349586487,
@@ -585,6 +1061,14 @@
       "genre": "country",
       "content": 0.8729458694133523,
       "harmony_generated": 0.8534161790225377,
+      "generation": {
+        "sampler": "external",
+        "model": "v01_drums",
+        "temperature": 0.6,
+        "origin": "archived 30909ed; reconstructed from run settings",
+        "midi_sha256": "827b37dcda1bea200bb4579cd39d8237f11f9e560ffae061bf06c38aa2e580bd"
+      },
+      "pitched_notes_outside_controls": 553,
       "notes": 723,
       "instrument_overlap": 1.0,
       "profile_similarity": 0.9648447036743164,
@@ -599,7 +1083,208 @@
     "data/raw/xmidi_subset/XMIDI_funny_classical_T4EHWA4J.midi",
     "data/raw/xmidi_subset/XMIDI_funny_country_L2PI1QMA.midi"
   ],
-  "sampler": "bounded",
-  "seed": 0,
-  "top_p": 0.95
+  "scoring_encoder_sha256": "5f07a911421288394bbd074e544669fe5bc608c3540652b5a327a00aa6592fe6",
+  "failures": [],
+  "inputs": {
+    "001__XMIDI_exciting_rock_03UK2VCV": {
+      "song": "data/raw/pop909/POP909/001/001.mid",
+      "reference": "data/raw/xmidi_subset/XMIDI_exciting_rock_03UK2VCV.midi",
+      "genre": "rock",
+      "melody_track": "MELODY",
+      "start": 11.999970000000001,
+      "length": 21.333280000000002,
+      "bars": 8,
+      "tempo": 90.0002250005625,
+      "lead": 29,
+      "control_programs": [
+        29,
+        34
+      ],
+      "song_sha256": "a93079efb82bdf1e27e75951b7eb454509efb130f0bc0e936257df5c73aabcb0",
+      "reference_sha256": "409ffbe2f6c7fee4b4d27b5536689835ac24dddf7a0228fe216117207e0ab8c3",
+      "clips": {
+        "source": "db1358e0c9a30d09f728b414b6e0061f18dbef7ee09d2748c272a2504fa2df99",
+        "content": "78481cef6b538d58e6c968859eb51c798b4ef8d96378b41e599c4085590386e2",
+        "controls": "eaa71f2147334c7808dbb24df2f4cd046ca787f99f747cacfd8dec603fdb77c6",
+        "style": "d4e02719fb28eecc1922761056396ef00446877335af56dee18ab1d58cabfcf7"
+      },
+      "melody_index": 0,
+      "preparation": "archived onset-only clips"
+    },
+    "001__XMIDI_happy_jazz_002NO7P3": {
+      "song": "data/raw/pop909/POP909/001/001.mid",
+      "reference": "data/raw/xmidi_subset/XMIDI_happy_jazz_002NO7P3.midi",
+      "genre": "jazz",
+      "melody_track": "MELODY",
+      "start": 11.999970000000001,
+      "length": 21.333280000000002,
+      "bars": 8,
+      "tempo": 90.0002250005625,
+      "lead": 66,
+      "control_programs": [
+        66,
+        32
+      ],
+      "song_sha256": "a93079efb82bdf1e27e75951b7eb454509efb130f0bc0e936257df5c73aabcb0",
+      "reference_sha256": "97ccedbd443c5b51e8ca882ca13d452a250fd121ef3ac5825b9ab39c509c3217",
+      "clips": {
+        "source": "db1358e0c9a30d09f728b414b6e0061f18dbef7ee09d2748c272a2504fa2df99",
+        "content": "78481cef6b538d58e6c968859eb51c798b4ef8d96378b41e599c4085590386e2",
+        "controls": "7e31cb5946f34106719888c56d684e156950993192c3a436d28bfcd896ff56a6",
+        "style": "cfa2b54b53e3530ef3467217c05d2643cab4767388e2419733601d598822ae6f"
+      },
+      "melody_index": 0,
+      "preparation": "archived onset-only clips"
+    },
+    "001__XMIDI_funny_classical_T4EHWA4J": {
+      "song": "data/raw/pop909/POP909/001/001.mid",
+      "reference": "data/raw/xmidi_subset/XMIDI_funny_classical_T4EHWA4J.midi",
+      "genre": "classical",
+      "melody_track": "MELODY",
+      "start": 11.999970000000001,
+      "length": 21.333280000000002,
+      "bars": 8,
+      "tempo": 90.0002250005625,
+      "lead": 40,
+      "control_programs": [
+        40,
+        43
+      ],
+      "song_sha256": "a93079efb82bdf1e27e75951b7eb454509efb130f0bc0e936257df5c73aabcb0",
+      "reference_sha256": "dc5c7cb1501af0788906ee359d95bf91096cd4d5f48815329305ba5e7c444bc2",
+      "clips": {
+        "source": "db1358e0c9a30d09f728b414b6e0061f18dbef7ee09d2748c272a2504fa2df99",
+        "content": "78481cef6b538d58e6c968859eb51c798b4ef8d96378b41e599c4085590386e2",
+        "controls": "63a4c7d4dd11a12fbc19d6a99c9447036c84e476123a751a8939612aba92a322",
+        "style": "366cf9b3260698e410fbac853d544cc54b475cdd3609f6bc9ad994a41658fcfb"
+      },
+      "melody_index": 0,
+      "preparation": "archived onset-only clips"
+    },
+    "001__XMIDI_funny_country_L2PI1QMA": {
+      "song": "data/raw/pop909/POP909/001/001.mid",
+      "reference": "data/raw/xmidi_subset/XMIDI_funny_country_L2PI1QMA.midi",
+      "genre": "country",
+      "melody_track": "MELODY",
+      "start": 11.999970000000001,
+      "length": 21.333280000000002,
+      "bars": 8,
+      "tempo": 90.0002250005625,
+      "lead": 110,
+      "control_programs": [
+        110,
+        33
+      ],
+      "song_sha256": "a93079efb82bdf1e27e75951b7eb454509efb130f0bc0e936257df5c73aabcb0",
+      "reference_sha256": "d6aa37ac971cbf00838b7e4eee440050ce772a87384b241425125c01d2e7d2da",
+      "clips": {
+        "source": "db1358e0c9a30d09f728b414b6e0061f18dbef7ee09d2748c272a2504fa2df99",
+        "content": "78481cef6b538d58e6c968859eb51c798b4ef8d96378b41e599c4085590386e2",
+        "controls": "63e49d3fa523921d3404e1ca8235983a21b1af48fd7415ffc514fde10cce2204",
+        "style": "90c1e345edda7da523e1547f8ab0115e1b738c735288cb8221e66a2bfc8e198c"
+      },
+      "melody_index": 0,
+      "preparation": "archived onset-only clips"
+    },
+    "002__XMIDI_exciting_rock_03UK2VCV": {
+      "song": "data/raw/pop909/POP909/002/002.mid",
+      "reference": "data/raw/xmidi_subset/XMIDI_exciting_rock_03UK2VCV.midi",
+      "genre": "rock",
+      "melody_track": "MELODY",
+      "start": 19.973647520833328,
+      "length": 30.967744000000003,
+      "bars": 8,
+      "tempo": 61.999995866666936,
+      "lead": 29,
+      "control_programs": [
+        29,
+        34
+      ],
+      "song_sha256": "5c6d62a8bbace19b95e01964cf0dfbe0219111478fa4e08c10a505af50a77e62",
+      "reference_sha256": "409ffbe2f6c7fee4b4d27b5536689835ac24dddf7a0228fe216117207e0ab8c3",
+      "clips": {
+        "source": "2ba4a2b4a692e16883b1962d4ec1cc7ea01e8719738394a95b73c68a72467f62",
+        "content": "dcbaa01fa8ce3897a139957daf894c92d64ec2a8612ee30ec5fe4146fe826475",
+        "controls": "9216da9e25588085330b3fb61fd86e57486c83819c6e6b4d384762616a59f1f1",
+        "style": "d4e02719fb28eecc1922761056396ef00446877335af56dee18ab1d58cabfcf7"
+      },
+      "melody_index": 0,
+      "preparation": "archived onset-only clips"
+    },
+    "002__XMIDI_happy_jazz_002NO7P3": {
+      "song": "data/raw/pop909/POP909/002/002.mid",
+      "reference": "data/raw/xmidi_subset/XMIDI_happy_jazz_002NO7P3.midi",
+      "genre": "jazz",
+      "melody_track": "MELODY",
+      "start": 19.973647520833328,
+      "length": 30.967744000000003,
+      "bars": 8,
+      "tempo": 61.999995866666936,
+      "lead": 66,
+      "control_programs": [
+        66,
+        32
+      ],
+      "song_sha256": "5c6d62a8bbace19b95e01964cf0dfbe0219111478fa4e08c10a505af50a77e62",
+      "reference_sha256": "97ccedbd443c5b51e8ca882ca13d452a250fd121ef3ac5825b9ab39c509c3217",
+      "clips": {
+        "source": "2ba4a2b4a692e16883b1962d4ec1cc7ea01e8719738394a95b73c68a72467f62",
+        "content": "dcbaa01fa8ce3897a139957daf894c92d64ec2a8612ee30ec5fe4146fe826475",
+        "controls": "5f8d0da66cc6f73e394173231bbe3211ae7ac14762b7365b0cb73a154201653b",
+        "style": "cfa2b54b53e3530ef3467217c05d2643cab4767388e2419733601d598822ae6f"
+      },
+      "melody_index": 0,
+      "preparation": "archived onset-only clips"
+    },
+    "002__XMIDI_funny_classical_T4EHWA4J": {
+      "song": "data/raw/pop909/POP909/002/002.mid",
+      "reference": "data/raw/xmidi_subset/XMIDI_funny_classical_T4EHWA4J.midi",
+      "genre": "classical",
+      "melody_track": "MELODY",
+      "start": 19.973647520833328,
+      "length": 30.967744000000003,
+      "bars": 8,
+      "tempo": 61.999995866666936,
+      "lead": 40,
+      "control_programs": [
+        40,
+        43
+      ],
+      "song_sha256": "5c6d62a8bbace19b95e01964cf0dfbe0219111478fa4e08c10a505af50a77e62",
+      "reference_sha256": "dc5c7cb1501af0788906ee359d95bf91096cd4d5f48815329305ba5e7c444bc2",
+      "clips": {
+        "source": "2ba4a2b4a692e16883b1962d4ec1cc7ea01e8719738394a95b73c68a72467f62",
+        "content": "dcbaa01fa8ce3897a139957daf894c92d64ec2a8612ee30ec5fe4146fe826475",
+        "controls": "797a8008f7753ad162ba985f2b7225be71b5ad3a520a56f9dcb7f0d299401ca3",
+        "style": "366cf9b3260698e410fbac853d544cc54b475cdd3609f6bc9ad994a41658fcfb"
+      },
+      "melody_index": 0,
+      "preparation": "archived onset-only clips"
+    },
+    "002__XMIDI_funny_country_L2PI1QMA": {
+      "song": "data/raw/pop909/POP909/002/002.mid",
+      "reference": "data/raw/xmidi_subset/XMIDI_funny_country_L2PI1QMA.midi",
+      "genre": "country",
+      "melody_track": "MELODY",
+      "start": 19.973647520833328,
+      "length": 30.967744000000003,
+      "bars": 8,
+      "tempo": 61.999995866666936,
+      "lead": 110,
+      "control_programs": [
+        110,
+        33
+      ],
+      "song_sha256": "5c6d62a8bbace19b95e01964cf0dfbe0219111478fa4e08c10a505af50a77e62",
+      "reference_sha256": "d6aa37ac971cbf00838b7e4eee440050ce772a87384b241425125c01d2e7d2da",
+      "clips": {
+        "source": "2ba4a2b4a692e16883b1962d4ec1cc7ea01e8719738394a95b73c68a72467f62",
+        "content": "dcbaa01fa8ce3897a139957daf894c92d64ec2a8612ee30ec5fe4146fe826475",
+        "controls": "dc227cdbae57246718516960e5dec75c89e25e08e3bbaec328f1f873bc4e117a",
+        "style": "90c1e345edda7da523e1547f8ab0115e1b738c735288cb8221e66a2bfc8e198c"
+      },
+      "melody_index": 0,
+      "preparation": "archived onset-only clips"
+    }
+  }
 }

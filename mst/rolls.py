@@ -1,4 +1,7 @@
+from itertools import chain
+
 import numpy as np
+from pretty_midi import qpm_to_bpm
 
 CHANNELS = ["drums", "bass", "keys", "guitar", "strings", "winds", "synth"]
 STEPS_PER_BEAT = 4
@@ -23,12 +26,19 @@ def channel_of(inst):
     return 6
 
 
-def song_notes(pm):
+def song_notes(pm, *, pad_short=False):
     beats = pm.get_beats()
-    end = pm.get_end_time()
-    if len(beats) < 8:
+    if not len(beats) or (len(beats) < 8 and not pad_short):
         return None
-    step = np.median(np.diff(beats))
+    if len(beats) == 1:
+        bpm = pm.get_tempo_changes()[1][0]
+        if pm.time_signature_changes:
+            meter = pm.time_signature_changes[0]
+            bpm = qpm_to_bpm(bpm, meter.numerator, meter.denominator)
+        step = 60 / bpm
+    else:
+        step = np.median(np.diff(beats))
+    end = pm.get_end_time()
     if beats[-1] < end:
         beats = np.concatenate([beats, np.arange(beats[-1] + step, end + step, step)])
     index = np.arange(len(beats)) * STEPS_PER_BEAT
@@ -51,11 +61,11 @@ def song_notes(pm):
 
 def window(notes, start, length=WINDOW, transpose=0):
     roll = np.zeros((len(CHANNELS), 128, length), dtype=np.float32)
-    lo = np.searchsorted(notes[:, 0], start - 4 * BAR)
+    lo = np.searchsorted(notes[:, 0], start)
     hi = np.searchsorted(notes[:, 0], start + length)
-    for on, off, pitch, ch in notes[lo:hi]:
-        if off <= start:
-            continue
+    sustained = np.flatnonzero(notes[:lo, 1] > start)
+    for i in chain(sustained, range(lo, hi)):
+        on, off, pitch, ch = notes[i]
         if ch != 0:
             pitch += transpose
             if not 0 <= pitch < 128:
@@ -65,6 +75,13 @@ def window(notes, start, length=WINDOW, transpose=0):
         if on >= start:
             roll[ch, pitch, on - start] = 1.0
     return roll
+
+
+def scoring_roll(pm):
+    notes = song_notes(pm, pad_short=True)
+    if notes is None:
+        return np.zeros((len(CHANNELS), 128, WINDOW), dtype=np.float32)
+    return window(notes, 0)
 
 
 def length_steps(notes):

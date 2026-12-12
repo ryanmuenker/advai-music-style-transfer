@@ -20,11 +20,16 @@ def find_melody(pm: pretty_midi.PrettyMIDI, track=None):
         raise ValueError("no pitched tracks")
     if track is not None:
         if str(track).isdigit():
-            return pm.instruments[int(track)]
-        for i in pm.instruments:
-            if i.name.strip().lower() == str(track).lower():
-                return i
-        raise ValueError(f"track {track!r} not found")
+            index = int(track)
+            if index < len(pm.instruments) and pm.instruments[index] in insts:
+                return pm.instruments[index]
+            raise ValueError(f"no pitched track at index {index}")
+        matches = [i for i in insts if i.name.strip().lower() == str(track).strip().lower()]
+        if not matches:
+            raise ValueError(f"track {track!r} not found")
+        if len(matches) > 1:
+            raise ValueError(f"ambiguous track name {track!r}; pass the track index instead")
+        return matches[0]
     for i in insts:
         if any(h in i.name.lower() for h in NAME_HINTS):
             return i
@@ -54,17 +59,22 @@ def find_bass(pm, melody):
         if line:
             line[-1].end = min(line[-1].end, n.start)
         line.append(pretty_midi.Note(n.velocity, n.pitch, n.start, n.end))
-    while line and np.mean([n.pitch for n in line]) > 55:
-        for n in line:
-            n.pitch -= 12
+    if line:
+        mean = sum(n.pitch for n in line) / len(line)
+        octaves = min(min(n.pitch for n in line) // 12, int(np.ceil((mean - 55) / 12)))
+        if octaves > 0:
+            for n in line:
+                n.pitch -= 12 * octaves
     return line
 
 
-def clip_part(notes, start, length, program, name):
-    part = pretty_midi.Instrument(program=program, name=name)
+def clip_part(notes, start, length, program, name, is_drum=False):
+    if length <= 0:
+        raise ValueError("clip length must be positive")
+    part = pretty_midi.Instrument(program=program, name=name, is_drum=is_drum)
     end = start + length
-    part.notes = [pretty_midi.Note(n.velocity, n.pitch, n.start - start, min(n.end, end) - start)
-                  for n in notes if start <= n.start < end]
+    part.notes = [pretty_midi.Note(n.velocity, n.pitch, max(n.start - start, 0.0), min(n.end - start, length))
+                  for n in notes if n.start < end and start < n.end]
     return part
 
 
@@ -92,13 +102,10 @@ def bars_to_seconds(pm, bars):
 
 def source_clip(pm, start, length, exclude=()):
     out = pretty_midi.PrettyMIDI(initial_tempo=song_tempo(pm))
-    end = start + length
     for inst in pm.instruments:
         if inst in exclude:
             continue
-        copy = pretty_midi.Instrument(program=inst.program, is_drum=inst.is_drum, name=inst.name)
-        copy.notes = [pretty_midi.Note(n.velocity, n.pitch, n.start - start, min(n.end, end) - start)
-                      for n in inst.notes if start <= n.start < end]
+        copy = clip_part(inst.notes, start, length, inst.program, inst.name, inst.is_drum)
         if copy.notes:
             out.instruments.append(copy)
     return out

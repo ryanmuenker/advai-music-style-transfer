@@ -1,20 +1,20 @@
 {
   "trained encoder": {
-    "linear_probe": 0.37656903765690375,
-    "knn": 0.38284518828451886,
-    "same_song_retrieval": 0.6778242677824268,
-    "retrieval_transposed": 0.6548117154811716
+    "linear_probe": 0.38284518828451886,
+    "knn": 0.3702928870292887,
+    "same_song_retrieval": 0.6610878661087866,
+    "retrieval_transposed": 0.6338912133891214
   },
   "random-init encoder": {
-    "linear_probe": 0.37656903765690375,
-    "knn": 0.34309623430962344,
-    "same_song_retrieval": 0.6171548117154811,
-    "retrieval_transposed": 0.37447698744769875
+    "linear_probe": 0.36610878661087864,
+    "knn": 0.3368200836820084,
+    "same_song_retrieval": 0.5899581589958159,
+    "retrieval_transposed": 0.3514644351464435
   },
   "handcrafted (instrumentation, density, register)": {
     "linear_probe": 0.40376569037656906,
-    "knn": 0.3619246861924686,
-    "same_song_retrieval": 0.5836820083682008,
-    "retrieval_transposed": 0.5690376569037657
+    "knn": 0.3368200836820084,
+    "same_song_retrieval": 0.5669456066945606,
+    "retrieval_transposed": 0.5543933054393305
   }
 }

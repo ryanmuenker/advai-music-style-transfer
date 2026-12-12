@@ -1,0 +1,27 @@
+{
+  "test_songs": 239,
+  "previous_overlap": 3,
+  "current_overlap": 0,
+  "validation_songs": 213,
+  "refreshed_windows": 0,
+  "encoder_epoch": 8,
+  "encoder_sha256": "5f07a911421288394bbd074e544669fe5bc608c3540652b5a327a00aa6592fe6",
+  "adapter_sha256": "1bfeda5d19750ca4de5b793ecf0c7dacc45548eaedd578e96615954bdd53675b",
+  "seed": 0,
+  "validation_excerpts": 30,
+  "sequence_length": 512,
+  "step_0": {
+    "valid_loss": 0.7410501023133595,
+    "style_gap": 0.0,
+    "opening_loss": 1.0836391081412633,
+    "opening_gap_wrong_style": 0.0,
+    "opening_gap_no_style": 0.0
+  },
+  "step_400": {
+    "valid_loss": 0.6457310085495312,
+    "style_gap": 0.001380505661169762,
+    "opening_loss": 0.8767988363901774,
+    "opening_gap_wrong_style": -0.00022213955720262746,
+    "opening_gap_no_style": 0.002304709951082895
+  }
+}

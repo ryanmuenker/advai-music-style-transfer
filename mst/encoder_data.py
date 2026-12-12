@@ -44,13 +44,14 @@ def build(midi_dir, out, per_genre=None):
                 by_genre.setdefault(m.group(1).lower(), []).append(f)
         files = [f for group in by_genre.values() for f in rng.permutation(group)[:per_genre]]
     with ProcessPoolExecutor() as ex:
-        songs = [s for s in ex.map(parse, files, chunksize=16) if s]
-    names, genres, emotions, notes = zip(*songs)
+        parsed = ex.map(parse, files, chunksize=16)
+        songs = [(f.relative_to(midi_dir).as_posix(), *s) for f, s in zip(files, parsed) if s]
+    paths, names, genres, emotions, notes = zip(*songs)
     offsets = np.cumsum([0] + [len(n) for n in notes])
     Path(out).parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out, notes=np.concatenate(notes).astype(np.int32), offsets=offsets,
+    np.savez_compressed(out, notes=np.concatenate(notes), offsets=offsets,
                         genre=np.array(genres), emotion=np.array(emotions), name=np.array(names),
-                        split=np.array([split_of(n) for n in names]))
+                        path=np.array(paths), split=np.array([split_of(n) for n in names]))
     print(f"{len(songs)}/{len(files)} songs kept -> {out}")
 
 
@@ -62,6 +63,7 @@ class SongStore:
         self.index = keep
         self.genre = d["genre"][keep]
         self.name = d["name"][keep]
+        self.path = d["path"][keep] if "path" in d else self.name
 
     def __len__(self):
         return len(self.index)
@@ -69,6 +71,18 @@ class SongStore:
     def notes(self, i):
         j = self.index[i]
         return self.all_notes[self.offsets[j]:self.offsets[j + 1]]
+
+
+def _window_starts(notes, count, rng=None):
+    width = WINDOW // BAR
+    spare = length_steps(notes) // BAR - count * width
+    if spare < 0:
+        raise ValueError(f"Song is too short for {count} disjoint windows")
+    if rng is None:
+        offsets = (round(spare * (k + 1) / (count + 1)) for k in range(count))
+    else:
+        offsets = sorted(rng.integers(spare + 1, size=count))
+    return [k * width + offset for k, offset in enumerate(offsets)]
 
 
 class PairDataset(Dataset):
@@ -81,13 +95,9 @@ class PairDataset(Dataset):
 
     def __getitem__(self, i):
         notes = self.store.notes(i)
-        bars = (length_steps(notes) - WINDOW) // BAR
         rng = np.random.default_rng()
-        a = int(rng.integers(0, bars + 1))
-        far = [b for b in range(bars + 1) if abs(b - a) * BAR >= WINDOW]
-        b = int(rng.choice(far)) if far else a
         views = [window(notes, s * BAR, transpose=int(rng.integers(-self.max_transpose, self.max_transpose + 1)))
-                 for s in (a, b)]
+                 for s in _window_starts(notes, 2, rng)]
         return torch.from_numpy(views[0]), torch.from_numpy(views[1]), i, int(self.store.genre[i])
 
 
@@ -97,10 +107,9 @@ class WindowDataset(Dataset):
         self.items = []
         rng = np.random.default_rng(0)
         for i in range(len(self.store)):
-            bars = (length_steps(self.store.notes(i)) - WINDOW) // BAR
-            for k in range(per_song):
+            for bar in _window_starts(self.store.notes(i), per_song):
                 shift = int(rng.integers(-transpose, transpose + 1)) if transpose else 0
-                self.items.append((i, int(round(bars * (k + 1) / (per_song + 1))), shift))
+                self.items.append((i, bar, shift))
 
     def __len__(self):
         return len(self.items)

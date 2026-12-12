@@ -38,14 +38,15 @@ def load_model(name=BASE_MODEL):
 
 
 def arrange(model, controls_midi, length, control_programs, allowed, top_p=0.95, schedule=None, then=None,
-            switch_ticks=None):
+            switch_ticks=None, progress=None):
     events = midi_to_events(str(controls_midi))
     _, controls = extract_instruments(events, list(control_programs))
-    accompaniment = generate(model, controls, length, allowed, top_p, schedule, then, switch_ticks)
+    accompaniment = generate(model, controls, length, allowed, top_p, schedule, then, switch_ticks, progress)
     return events_to_midi(ops.combine(accompaniment, controls))
 
 
-def arrange_layered(model, controls_midi, length, control_programs, instruments, top_p=0.95, checkpoint=None):
+def arrange_layered(model, controls_midi, length, control_programs, instruments, top_p=0.95, checkpoint=None,
+                    progress=None):
     events = midi_to_events(str(controls_midi))
     _, controls = extract_instruments(events, list(control_programs))
     start = 0
@@ -57,7 +58,10 @@ def arrange_layered(model, controls_midi, length, control_programs, instruments,
         controls, start = state["controls"], state["completed"]
         torch.set_rng_state(state["rng"])
     for index, instrument in enumerate(instruments[start:], start + 1):
-        part = generate(model, controls, length, [instrument], top_p)
+        def report(fraction):
+            progress((index - 1 + fraction) / len(instruments), instrument)
+
+        part = generate(model, controls, length, [instrument], top_p, progress=report if progress else None)
         controls = ops.sort(controls + [CONTROL_OFFSET + token for token in part])
         if checkpoint is not None:
             tmp = checkpoint.with_suffix(".tmp")
@@ -70,6 +74,18 @@ def arrange_layered(model, controls_midi, length, control_programs, instruments,
 def layer_order(pm, instruments):
     counts = {(DRUMS if i.is_drum else int(i.program)): len(i.notes) for i in pm.instruments}
     return sorted(instruments, key=lambda p: (p != DRUMS, -counts.get(p, 0)))
+
+
+def control_parts(melody, bass, start, length, lead, bass_program):
+    parts = [clip_part(melody.notes, start, length, lead, "melody")]
+    if bass_program is not None:
+        parts.append(clip_part(bass, start, length, bass_program, "bass"))
+    return parts
+
+
+def reference_clip(ref):
+    length = bars_to_seconds(ref, 8)
+    return source_clip(ref, busiest_window(ref, length), length)
 
 
 def main():
@@ -86,7 +102,7 @@ def main():
     ap.add_argument("--distinct-only", action="store_true",
                     help="pretrained morph: exclude instruments shared by both references")
     ap.add_argument("--encoder", default="checkpoints/style_encoder.pt", help="style encoder for --reference")
-    ap.add_argument("--melody-track", help="track index or name; auto-detected if omitted")
+    ap.add_argument("--melody-track", help="track index or unique name; auto-detected if omitted")
     ap.add_argument("--start", type=float, help="seconds; defaults to the downbeat before the first melody note")
     ap.add_argument("--length", type=float, default=30.0, help="seconds")
     ap.add_argument("--bars", type=int, help="clip length in 4/4 bars at the song's tempo (overrides --length)")
@@ -112,6 +128,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     source = source_clip(pm, start, args.length)
     source.write(str(out / "source.mid"))
+    content = source_clip(pm, start, args.length, exclude=[melody])
+    content.write(str(out / "content.mid"))
     print(f"melody track: {melody.name!r} (program {melody.program}), "
           f"bass: {'off' if args.no_bass else f'{len(bass)} notes'}, clip {start:.1f}s-{start + args.length:.1f}s")
 
@@ -136,17 +154,13 @@ def main():
         model = StyledLM(model, style)
     elif args.reference:
         for r in args.reference:
-            ref = pretty_midi.PrettyMIDI(r)
-            ref_len = bars_to_seconds(ref, 8)
-            ref_clips.append(source_clip(ref, busiest_window(ref, ref_len), ref_len))
+            ref_clips.append(reference_clip(pretty_midi.PrettyMIDI(r)))
     written = [out / "source.mid"]
     scores = {}
     for genre in args.genre:
         lead = GENRES[genre]["lead"]
         bass_program = None if args.no_bass else GENRES[genre]["bass"]
-        parts = [clip_part(melody.notes, start, args.length, lead, "melody")]
-        if bass_program is not None:
-            parts.append(clip_part(bass, start, args.length, bass_program, "bass"))
+        parts = control_parts(melody, bass, start, args.length, lead, bass_program)
         controls_path = out / f"controls_{genre}{suffix}.mid"
         controls_clip(parts).write(str(controls_path))
         control_programs = [p.program for p in parts if p.notes]
@@ -169,7 +183,7 @@ def main():
         path = out / f"{genre}{suffix}.mid"
         result.save(str(path))
         written.append(path)
-        scores[genre] = content_scores(source, pretty_midi.PrettyMIDI(str(path)), melody.name, control_programs)
+        scores[genre] = content_scores(source, pretty_midi.PrettyMIDI(str(path)), content, control_programs)
         print(f"{genre}: {path} ({time.time() - t0:.0f}s) " + " ".join(f"{k}={v:.3f}" for k, v in scores[genre].items()))
     (out / "metrics.json").write_text(json.dumps(scores, indent=2))
 
