@@ -4,6 +4,7 @@ import time
 from contextlib import nullcontext
 from pathlib import Path
 
+import numpy as np
 import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
@@ -15,8 +16,9 @@ OPENING = 1 + 3 * 64
 
 
 def token_loss(logits, labels):
-    return F.cross_entropy(logits[:, :-1].reshape(-1, logits.shape[-1]).float(), labels[:, 1:].reshape(-1),
-                           ignore_index=-100).item()
+    targets = labels[:, 1:]
+    return F.cross_entropy(logits[:, :-1].reshape(-1, logits.shape[-1]).float(), targets.reshape(-1),
+                           ignore_index=-100, reduction="none").view_as(targets)
 
 
 def release(device):
@@ -26,27 +28,31 @@ def release(device):
 
 @torch.no_grad()
 def validate(model, data, seq_len, batch, device, amp, max_batches):
+    if max_batches < 1:
+        raise ValueError("Validation needs at least one batch")
+    ds = ConditionedDataset(data, "valid", seq_len, shuffle_style=True, seed=0)
+    indices = np.random.default_rng(0).permutation(len(ds))[:batch * max_batches]
+    loader = DataLoader(ds, batch_size=batch, sampler=indices)
     model.eval()
     sums = {}
     conditions = (("right", False, False), ("wrong", True, False), ("none", False, True))
     for name, shuffle, null in conditions:
-        ds = ConditionedDataset(data, "valid", seq_len, shuffle_style=shuffle, seed=0)
-        full, opening, n = 0.0, 0.0, 0
-        for b, (ids, labels, style) in enumerate(DataLoader(ds, batch_size=batch)):
-            if b >= max_batches:
-                break
-            labels = labels.to(device)
+        ds.shuffle_style = shuffle
+        full = opening = 0.0
+        count = opening_count = 0
+        for ids, labels, style in loader:
+            valid = labels[:, 1:] != -100
+            count += valid.sum().item()
+            opening_count += valid[:, :OPENING - 1].sum().item()
             style = model.null_style.expand_as(style) if null else style.to(device)
             with amp():
                 logits = model.logits(ids.to(device), style)
-            head = labels.clone()
-            head[:, OPENING:] = -100
-            full += token_loss(logits, labels)
-            opening += token_loss(logits, head)
-            n += 1
-            del logits
+            losses = token_loss(logits, labels.to(device))
+            full += losses.sum().item()
+            opening += losses[:, :OPENING - 1].sum().item()
+            del logits, losses
             release(device)
-        sums[name] = (full / n, opening / n)
+        sums[name] = (full / count, opening / opening_count)
     model.train()
     return {
         "valid_loss": sums["right"][0],
@@ -55,6 +61,30 @@ def validate(model, data, seq_len, batch, device, amp, max_batches):
         "opening_gap_wrong_style": sums["wrong"][1] - sums["right"][1],
         "opening_gap_no_style": sums["none"][1] - sums["right"][1],
     }
+
+
+def _training_loader(data, seq_len, batch, workers):
+    ds = ConditionedDataset(data, "train", seq_len)
+    return DataLoader(ds, batch_size=batch, shuffle=True, num_workers=workers, persistent_workers=workers > 0)
+
+
+def _schedule(opt, lr, steps):
+    if steps <= 3:
+        return torch.optim.lr_scheduler.ConstantLR(opt, factor=1.0, total_iters=steps)
+    return torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=steps, pct_start=max(0.05, 3 / steps))
+
+
+def _update(scaler, opt, params, sched):
+    scaler.unscale_(opt)
+    torch.nn.utils.clip_grad_norm_(params, 1.0)
+    scale = scaler.get_scale()
+    scaler.step(opt)
+    scaler.update()
+    opt.zero_grad(set_to_none=True)
+    if scaler.get_scale() < scale:
+        return False
+    sched.step()
+    return True
 
 
 def main():
@@ -81,6 +111,11 @@ def main():
     if not 1 <= stop_step <= args.steps:
         ap.error("--stop-step must be between 1 and --steps")
 
+    if min(args.batch, args.grad_accum, args.eval_every, args.eval_batches) < 1:
+        ap.error("--batch, --grad-accum, --eval-every and --eval-batches must be positive")
+    seq_len = min(args.seq_len, CONTEXT)
+    loader = _training_loader(args.data, seq_len, args.batch, args.workers)
+
     device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     if device == "mps":
         torch.mps.set_per_process_memory_fraction(args.mps_memory_fraction)
@@ -90,19 +125,15 @@ def main():
     params = [p for p in model.parameters() if p.requires_grad]
     print(f"trainable params: {sum(p.numel() for p in params) / 1e6:.2f}M, device {device}", flush=True)
     opt = torch.optim.AdamW(params, lr=args.lr, weight_decay=0.01)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, args.lr, total_steps=args.steps, pct_start=max(0.05, 3 / args.steps))
+    sched = _schedule(opt, args.lr, args.steps)
 
-    seq_len = min(args.seq_len, CONTEXT)
-    ds = ConditionedDataset(args.data, "train", seq_len)
-    loader = DataLoader(ds, batch_size=args.batch, shuffle=True, drop_last=True, num_workers=args.workers,
-                        persistent_workers=args.workers > 0)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     history = [{"step": 0, **validate(model, args.data, seq_len, args.batch, device, amp, args.eval_batches)}]
     print(json.dumps(history[-1]), flush=True)
     best = float("inf")
 
-    step, micro, running, since_eval, t0 = 0, 0, 0.0, 0, time.time()
+    step, micro, running, pending, since_eval, t0 = 0, 0, 0.0, 0.0, 0, time.time()
     done = False
     model.train()
     while not done:
@@ -110,23 +141,20 @@ def main():
             with amp():
                 loss = model.loss(ids.to(device), labels.to(device), style.to(device), args.style_dropout)
             scaler.scale(loss / args.grad_accum).backward()
-            running += loss.item() / args.grad_accum
+            pending += loss.item() / args.grad_accum
             del loss
             release(device)
             micro += 1
             if micro % args.grad_accum:
                 continue
-            scaler.unscale_(opt)
-            torch.nn.utils.clip_grad_norm_(params, 1.0)
-            scaler.step(opt)
-            scaler.update()
-            opt.zero_grad(set_to_none=True)
-            sched.step()
-            step += 1
-            since_eval += 1
+            if _update(scaler, opt, params, sched):
+                step += 1
+                since_eval += 1
+                running += pending
+            pending = 0.0
             out_of_time = args.max_minutes is not None and time.time() - t0 > 60 * args.max_minutes
             done = step >= stop_step or out_of_time
-            if step % args.eval_every == 0 or done:
+            if since_eval and (step % args.eval_every == 0 or done):
                 row = {"step": step, "train_loss": running / since_eval, "seconds": round(time.time() - t0),
                        **validate(model, args.data, seq_len, args.batch, device, amp, args.eval_batches)}
                 if device == "mps":
@@ -143,7 +171,8 @@ def main():
     final = out / f"step-{step}"
     model.save(final, step=step)
     print(f"final step {step} -> {final}")
-    print(f"best valid loss {best:.4f} -> {args.out}")
+    if step:
+        print(f"best valid loss {best:.4f} -> {args.out}")
 
 
 if __name__ == "__main__":

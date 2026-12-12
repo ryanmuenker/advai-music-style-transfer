@@ -6,6 +6,7 @@ import struct
 import time
 from collections import deque
 from concurrent.futures import CancelledError, ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 from queue import Queue
 from tempfile import TemporaryDirectory
@@ -34,7 +35,8 @@ REFERENCES = {
 app = Flask(__name__, static_folder='studio', static_url_path='/assets')
 app.config.update(MAX_CONTENT_LENGTH=2_200_000, TRUSTED_HOSTS=['127.0.0.1', 'localhost'])
 worker = ThreadPoolExecutor(max_workers=1)
-model = worker.submit(load_model)
+model = None
+model_lock = Lock()
 media = TemporaryDirectory(prefix='reband-')
 clips = deque()
 clip_lock = Lock()
@@ -80,10 +82,19 @@ def _catalog():
             'references': [g for g, name in REFERENCES.items() if (STYLES / name).is_file()]}
 
 
+def _start_model():
+    global model
+    with model_lock:
+        if model is None:
+            model = worker.submit(load_model)
+        return model
+
+
 @app.get('/api/model')
 def _ready():
-    if model.exception():
-        app.logger.error('Cannot load AMT', exc_info=model.exception())
+    error = _start_model().exception()
+    if error:
+        app.logger.error('Cannot load AMT', exc_info=error)
         abort(503, 'Model unavailable. Check the local model cache or reconnect and restart.')
     if not SOUNDFONT.is_file():
         abort(503, 'Install GeneralUser-GS.sf2 in data/soundfonts to render audio.')
@@ -100,24 +111,30 @@ def _example(name):
 @app.get('/media/<uuid:key>.<ext>')
 def _media(key, ext):
     path = Path(media.name) / f'{key}.{ext}'
-    if ext not in {'mid', 'wav'} or not path.is_file():
-        abort(404, 'Clip expired. Generate it again.')
-    return send_file(path, conditional=True)
+    with clip_lock:
+        if ext not in {'mid', 'wav'} or not path.is_file():
+            abort(404, 'Clip expired. Generate it again.')
+        return send_file(path, conditional=True)
 
 
 def _publish(write, name):
     key = uuid4()
     path = Path(media.name) / f'{key}.mid'
-    write(str(path))
-    pm = pretty_midi.PrettyMIDI(str(path))
-    wav = render(path)
-    notes = [[round(n.start, 3), round(n.end, 3), n.pitch, n.velocity]
-             for part in pm.instruments for n in part.notes]
-    with clip_lock:
-        clips.append((path, wav))
-        if len(clips) > 24:
-            for old in clips.popleft():
-                old.unlink(missing_ok=True)
+    wav = path.with_suffix('.wav')
+    with ExitStack() as cleanup:
+        for file in (path, wav):
+            cleanup.callback(file.unlink, missing_ok=True)
+        write(str(path))
+        pm = pretty_midi.PrettyMIDI(str(path))
+        render(path, wav)
+        notes = [[round(n.start, 3), round(n.end, 3), n.pitch, n.velocity]
+                 for part in pm.instruments for n in part.notes]
+        with clip_lock:
+            clips.append((path, wav))
+            cleanup.pop_all()
+            if len(clips) > 24:
+                for old in clips.popleft():
+                    old.unlink(missing_ok=True)
     return {'url': f'/media/{key}', 'name': name, 'notes': notes}
 
 
@@ -156,12 +173,12 @@ def _source():
     except ValueError:
         abort(400, 'Choose a MIDI with a clear, pitched melody.')
     length = bars_to_seconds(song, bars)
-    if length > 36:
-        abort(400, 'This excerpt exceeds 36 seconds. Choose fewer bars.')
     start = default_start(song, melody)
     if not any(start <= n.start < start + length for n in melody.notes):
         start = min(n.start for n in melody.notes)
     length = min(length, song.get_end_time() - start)
+    if length > 36:
+        abort(400, 'This excerpt exceeds 36 seconds. Choose fewer bars.')
     return song, melody, start, length
 
 
@@ -181,6 +198,8 @@ def _settings():
         abort(400, 'Choose a genre.')
     lead, bass = GENRES[genre]['lead'], GENRES[genre]['bass']
     parts = control_parts(melody, find_bass(song, melody), start, length, lead, bass)
+    if not any(part.program == bass and part.notes for part in parts):
+        bass = None
     if sum(len(i.notes) for i in parts) > 1200:
         abort(400, 'Choose a less dense melody or fewer bars.')
     reference = request.files.get('reference')
@@ -238,7 +257,8 @@ def _stop(token):
 
 @app.post('/api/generate')
 def _generate():
-    if not model.done() or model.exception():
+    task = _start_model()
+    if not task.done() or task.exception():
         abort(503, 'Model not ready.')
     settings = _settings()
     if not busy.acquire(blocking=False):
@@ -278,5 +298,6 @@ def _generate():
 
 if __name__ == '__main__':
     logging.getLogger('werkzeug').setLevel(logging.WARNING)
+    _start_model()
     print('Reband · http://127.0.0.1:7860', flush=True)
     app.run(host='127.0.0.1', port=7860, threaded=True)

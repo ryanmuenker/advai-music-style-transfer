@@ -1,3 +1,6 @@
+from copy import copy
+from itertools import chain, islice
+
 import numpy as np
 import pretty_midi
 
@@ -100,12 +103,30 @@ def bars_to_seconds(pm, bars):
     return bars * 4 * 60.0 / song_tempo(pm)
 
 
+def _clip_events(events, start, end):
+    active = {}
+    index = 0
+    for event in events:
+        if event.time > start:
+            break
+        active[getattr(event, "number", None)] = event
+        index += 1
+    for event in chain(active.values(), islice(events, index, None)):
+        if event.time >= end:
+            break
+        rebased = copy(event)
+        rebased.time = max(0.0, event.time - start)
+        yield rebased
+
+
 def source_clip(pm, start, length, exclude=()):
     out = pretty_midi.PrettyMIDI(initial_tempo=song_tempo(pm))
     for inst in pm.instruments:
         if inst in exclude:
             continue
-        copy = clip_part(inst.notes, start, length, inst.program, inst.name, inst.is_drum)
-        if copy.notes:
-            out.instruments.append(copy)
+        part = clip_part(inst.notes, start, length, inst.program, inst.name, inst.is_drum)
+        if part.notes:
+            part.pitch_bends.extend(_clip_events(inst.pitch_bends, start, start + length))
+            part.control_changes.extend(_clip_events(inst.control_changes, start, start + length))
+            out.instruments.append(part)
     return out

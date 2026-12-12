@@ -1,5 +1,6 @@
 import argparse
 import json
+import math
 
 import numpy as np
 import pretty_midi
@@ -10,9 +11,12 @@ def _notes(pm, exclude_programs=()):
 
 
 def _chroma(notes, fs):
-    inst = pretty_midi.Instrument(0)
-    inst.notes = [pretty_midi.Note(127, n.pitch, n.start, n.end) for n in notes]
-    return inst.get_chroma(fs=fs) if notes else np.zeros((12, 1))
+    frames = math.ceil(max((n.end for n in notes), default=0) * fs)
+    chroma = np.zeros((12, max(1, frames)))
+    for note in notes:
+        if note.end > note.start:
+            chroma[note.pitch % 12, int(note.start * fs):math.ceil(note.end * fs)] += 1
+    return chroma
 
 
 def _smooth(chroma, window, stride):

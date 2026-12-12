@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import pretty_midi
 
-from mst.benchmark import plan_pairs, provenance, record, reusable
+from mst.benchmark import plan_pairs, provenance, publish, reusable
 from mst.encoder_data import _window_starts
 from mst.evaluate_encoder import _stratified_indices
 from mst.evaluate_transfer import genre_of, prepare, profile
@@ -60,7 +60,7 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(provenance(self.song)['sampler'], 'unknown')
         with self.assertRaisesRegex(ValueError, 'unknown'):
             reusable(self.song, settings)
-        record(self.song, settings)
+        publish(self.song, settings, lambda stage: stage.write_bytes(self.ref.read_bytes()))
         with self.assertRaisesRegex(ValueError, 'different'):
             reusable(self.song, dict(settings, seed=0))
         self.song.write_bytes(b'changed result')

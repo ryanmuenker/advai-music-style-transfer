@@ -53,7 +53,7 @@ We freeze the pretrained AMT backbone and learn rank-16 LoRA updates in its atte
 
 For each target sequence we sample an XMIDI excerpt, often supplying a random subset of its instruments as controls. We take the style from a window of the same file. In 10% of training examples we use the null-style vector instead. The objective is next-token cross-entropy. This is a within-song prediction task, not supervision for transferring between two songs; repeated sections can still resemble one another.
 
-The original sampler estimated the target interval from a proposed start, not the first retained onset. Silence before the first note could therefore shift the exclusion interval. For revalidation we used the actual retained notes and durations, selected a disjoint style window and required the wrong-song condition to draw from a different file. We kept the target tokens identical across the three conditions.
+We found two ways a target could overlap its style example. The proposed start could precede the first retained onset, and AMT caps note durations at 9.99 seconds even when the style roll retains a longer note. For revalidation we excluded the interval from the first retained onset through the original note ends. We used the same target tokens for the correct song, a different song and no style.
 
 ## 4.3 Explicit instrumentation and supervised baseline
 

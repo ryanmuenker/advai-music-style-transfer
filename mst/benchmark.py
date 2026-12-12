@@ -1,6 +1,7 @@
 import hashlib
 import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 
 def digest(path):
@@ -8,10 +9,19 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def write_text(path, text):
+    stream = NamedTemporaryFile('w', dir=path.parent, encoding='utf-8', delete=False)
+    tmp = Path(stream.name)
+    try:
+        with stream:
+            stream.write(text)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def write_json(path, data):
-    tmp = path.with_suffix('.tmp.json')
-    tmp.write_text(json.dumps(data, indent=2, allow_nan=False) + '\n')
-    tmp.replace(path)
+    write_text(path, json.dumps(data, indent=2, allow_nan=False) + '\n')
 
 
 def plan_pairs(songs, references, out, bars, genres, score_only):
@@ -46,11 +56,32 @@ def clip_hashes(folder):
     return {name: digest(folder / f'{name}.mid') for name in ('source', 'content', 'controls', 'style')}
 
 
-def record(path, settings):
-    write_json(path.with_suffix('.generation.json'), {**settings, 'midi_sha256': digest(path)})
+def recover(path):
+    pending = path.with_suffix('.pending.json')
+    if not pending.exists():
+        return
+    data = json.loads(pending.read_text())
+    stage = path.with_suffix('.pending.mid')
+    if digest(stage if stage.exists() else path) != data['midi_sha256']:
+        raise ValueError(f'{path}: interrupted publication does not match pending MIDI')
+    if stage.exists():
+        stage.replace(path)
+    if 'selection' in data:
+        write_json(path.parent / 'rerank.json', data['selection'])
+    pending.replace(path.with_suffix('.generation.json'))
+
+
+def publish(path, settings, write):
+    recover(path)
+    stage = path.with_suffix('.pending.mid')
+    write(stage)
+    write_json(path.with_suffix('.pending.json'), {**settings, 'midi_sha256': digest(stage)})
+    recover(path)
 
 
 def provenance(path):
+    if path.with_suffix('.pending.json').exists():
+        raise ValueError(f'{path}: interrupted publication; resume generation before scoring')
     sidecar = path.with_suffix('.generation.json')
     if not sidecar.exists():
         return {'sampler': 'unknown', 'seed': None, 'top_p': None}
@@ -61,6 +92,7 @@ def provenance(path):
 
 
 def reusable(path, settings):
+    recover(path)
     if not path.exists():
         return False
     saved = provenance(path)

@@ -1,15 +1,18 @@
 import argparse
 import json
 import time
+from io import BytesIO
+from math import lcm
 from pathlib import Path
 
+import mido
 import pretty_midi
 import torch
 from anticipation import ops
-from anticipation.config import TIME_RESOLUTION
+from anticipation.config import MAX_PITCH, TIME_RESOLUTION
 from anticipation.convert import events_to_midi, midi_to_events
 from anticipation.tokenize import extract_instruments
-from anticipation.vocab import CONTROL_OFFSET
+from anticipation.vocab import ANOTE_OFFSET, CONTROL_OFFSET
 from transformers import AutoModelForCausalLM
 
 from mst.g2g import busiest_window
@@ -37,20 +40,34 @@ def load_model(name=BASE_MODEL):
     return AutoModelForCausalLM.from_pretrained(name).to(device()).eval()
 
 
+def _arrangement(original, control_programs, accompaniment):
+    source = pretty_midi.PrettyMIDI(mido_object=original)
+    resolution = lcm(source.resolution, TIME_RESOLUTION // 2)
+    result = pretty_midi.PrettyMIDI(resolution=resolution)
+    result.instruments.extend(i for i in source.instruments if i.program in control_programs and not i.is_drum)
+    if accompaniment:
+        generated = pretty_midi.PrettyMIDI(mido_object=events_to_midi(accompaniment))
+        result.instruments.extend(generated.instruments)
+    with BytesIO() as raw:
+        result.write(raw)
+        raw.seek(0)
+        return mido.MidiFile(file=raw)
+
+
 def arrange(model, controls_midi, length, control_programs, allowed, top_p=0.95, schedule=None, then=None,
             switch_ticks=None, progress=None):
-    events = midi_to_events(str(controls_midi))
-    _, controls = extract_instruments(events, list(control_programs))
+    original = mido.MidiFile(controls_midi)
+    _, controls = extract_instruments(midi_to_events(original), control_programs)
     accompaniment = generate(model, controls, length, allowed, top_p, schedule, then, switch_ticks, progress)
-    return events_to_midi(ops.combine(accompaniment, controls))
+    return _arrangement(original, control_programs, accompaniment)
 
 
 def arrange_layered(model, controls_midi, length, control_programs, instruments, top_p=0.95, checkpoint=None,
                     progress=None):
-    events = midi_to_events(str(controls_midi))
-    _, controls = extract_instruments(events, list(control_programs))
+    original = mido.MidiFile(controls_midi)
+    _, controls = extract_instruments(midi_to_events(original), control_programs)
     start = 0
-    settings = (controls, length, instruments, top_p, torch.initial_seed())
+    settings = (2, controls, length, instruments, top_p, torch.initial_seed())
     if checkpoint is not None and checkpoint.exists():
         state = torch.load(checkpoint, weights_only=True)
         if state["settings"] != settings:
@@ -68,7 +85,8 @@ def arrange_layered(model, controls_midi, length, control_programs, instruments,
             torch.save(dict(settings=settings, controls=controls, completed=index, rng=torch.get_rng_state()), tmp)
             tmp.replace(checkpoint)
         print(f"Layer {index}/{len(instruments)}: program {instrument}, {len(part) // 3} notes", flush=True)
-    return events_to_midi(ops.combine([], controls))
+    accompaniment = ops.delete(controls, lambda event: (event[2] - ANOTE_OFFSET) // MAX_PITCH in control_programs)
+    return _arrangement(original, control_programs, accompaniment)
 
 
 def layer_order(pm, instruments):
@@ -164,6 +182,8 @@ def main():
         controls_path = out / f"controls_{genre}{suffix}.mid"
         controls_clip(parts).write(str(controls_path))
         control_programs = [p.program for p in parts if p.notes]
+        if bass_program not in control_programs:
+            bass_program = None
         torch.manual_seed(args.seed)
         t0 = time.time()
         allowed, then = None if args.no_palette else palette(genre, lead, bass_program), None

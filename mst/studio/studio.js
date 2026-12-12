@@ -96,6 +96,7 @@ function playerFor(card, name, recording) {
   }
   card.append(template)
   const audio = card.querySelector('audio')
+  const links = card.querySelectorAll('a')
   const button = card.querySelector('.play')
   const slider = card.querySelector('input[type=range]')
   const cursor = card.querySelector('.cursor')
@@ -147,18 +148,28 @@ function playerFor(card, name, recording) {
     }
     new ResizeObserver(() => drawRoll(player)).observe(canvas)
   }
-  player.load = clip => {
+  player.load = async clip => {
     audio.pause()
     button.disabled = slider.disabled = true
+    const extensions = ['.wav', '.mid']
+    const files = clip && await Promise.all(extensions.map(async ext => {
+      const response = await fetch(clip.url + ext)
+      if (!response.ok) throw new Error((await response.json()).error)
+      return response.blob()
+    }))
     player.clip = clip
     card.classList.toggle('loaded', Boolean(clip))
+    links.forEach((link, index) => {
+      if (link.hasAttribute('href')) URL.revokeObjectURL(link.href)
+      if (clip) {
+        link.href = URL.createObjectURL(files[index])
+        link.download = clip.name + extensions[index]
+      } else {
+        link.removeAttribute('href')
+      }
+    })
     if (clip) {
-      audio.src = clip.url + '.wav'
-      card.querySelectorAll('a').forEach((link, index) => {
-        const ext = index ? '.mid' : '.wav'
-        link.href = clip.url + ext
-        link.download = clip.name + ext
-      })
+      audio.src = links[0].href
     } else {
       audio.removeAttribute('src')
       audio.load()
@@ -219,7 +230,7 @@ async function preview() {
   cover(source.querySelector('.art'), 18, upload ? upload.size : Number(song))
   try {
     const response = await post('preview', form())
-    original.load(await response.json())
+    await original.load(await response.json())
   } catch (error) {
     message(error.message)
   } finally {
@@ -321,7 +332,7 @@ generate.onclick = async () => {
         }
         if (item.stopped) return
         if (item.error) throw new Error(item.error)
-        if (item.clip) arranged.load(item.clip)
+        if (item.clip) await arranged.load(item.clip)
         else progress(item.stage, item.percent)
       }
     }
@@ -368,7 +379,10 @@ async function init() {
   changeStyle()
   song = library.songs['004'] ? '004' : Object.keys(library.songs)[0]
   if (song) preview()
-  else preparing = false
+  else {
+    preparing = false
+    controls()
+  }
   const response = await loading
   if (!response.ok) throw new Error((await response.json()).error)
   ready = true

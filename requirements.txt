@@ -1,4 +1,5 @@
 torch
+filelock
 transformers==5.24.1
 accelerate>=1.1.0
 peft
