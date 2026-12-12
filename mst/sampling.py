@@ -96,9 +96,11 @@ def generate(model, controls, length, allowed, top_p, schedule=None, then=None, 
         lower = clock.earliest() - offset
         logits = predict(tokens)
         onset = lower + _draw(logits[lower:DUR_OFFSET], top_p)
-        if onset + offset >= end:
+        remaining = end - (onset + offset)
+        if remaining <= 0:
             break
-        duration = DUR_OFFSET + _draw(predict([onset])[DUR_OFFSET:NOTE_OFFSET], top_p)
+        stop = min(NOTE_OFFSET, DUR_OFFSET + remaining + 1)
+        duration = DUR_OFFSET + 1 + _draw(predict([onset])[DUR_OFFSET + 1:stop], top_p)
         notes = predict([duration])[NOTE_OFFSET:REST + 1].float().cpu()
         programs = second if second is not None and onset + offset >= switch_ticks else first
         notes[:-1].view(MAX_INSTR, MAX_PITCH)[programs] = -torch.inf

@@ -1,8 +1,8 @@
 {
   "summary": {
     "amt_palette": {
-      "content": 0.9137796212345927,
-      "harmony_generated": 0.3771079486224578,
+      "content": 0.9261249723654493,
+      "harmony_generated": 0.38466314665145784,
       "instrument_overlap": 0.3875,
       "profile_similarity": 0.06160925002768636,
       "profile_retrieval": 0.375,
@@ -11,8 +11,8 @@
       "n": 8
     },
     "ours_no_style": {
-      "content": 0.9091058691209499,
-      "harmony_generated": 0.036607511347652895,
+      "content": 0.925190318435971,
+      "harmony_generated": 0.036218085076245105,
       "instrument_overlap": 0.36666666666666664,
       "profile_similarity": -0.10245179804041982,
       "profile_retrieval": 0.5,
@@ -21,8 +21,8 @@
       "n": 4
     },
     "ours": {
-      "content": 0.9115325287616132,
-      "harmony_generated": 0.009164074458533757,
+      "content": 0.9177027199102394,
+      "harmony_generated": 0.007245264842920387,
       "instrument_overlap": 0.325,
       "profile_similarity": -0.11467765248380601,
       "profile_retrieval": 0.25,
@@ -31,8 +31,8 @@
       "n": 4
     },
     "ref_s0": {
-      "content": 0.8902332359937278,
-      "harmony_generated": 0.3176671530861698,
+      "content": 0.9020740074621912,
+      "harmony_generated": 0.322098767758195,
       "instrument_overlap": 0.3666666666666667,
       "profile_similarity": 0.031547934748232365,
       "profile_retrieval": 0.25,
@@ -41,8 +41,8 @@
       "n": 4
     },
     "ref_rerank": {
-      "content": 0.9243072567181289,
-      "harmony_generated": 0.5938427006432848,
+      "content": 0.9263377363296684,
+      "harmony_generated": 0.600029988432125,
       "instrument_overlap": 0.3666666666666667,
       "profile_similarity": 0.10069031082093716,
       "profile_retrieval": 0.25,
@@ -51,8 +51,8 @@
       "n": 4
     },
     "layered": {
-      "content": 0.8665301486453305,
-      "harmony_generated": 0.7837124918030571,
+      "content": 0.8691571312297214,
+      "harmony_generated": 0.7906833448707282,
       "instrument_overlap": 0.9583333333333334,
       "profile_similarity": 0.8326830193400383,
       "profile_retrieval": 1.0,
@@ -61,8 +61,8 @@
       "n": 8
     },
     "g2g": {
-      "content": 0.8967717283980227,
-      "harmony_generated": 0.8742913983981213,
+      "content": 0.902061710464349,
+      "harmony_generated": 0.8824838144704236,
       "instrument_overlap": 1.0,
       "profile_similarity": 0.9560330212116241,
       "profile_retrieval": 1.0,
@@ -76,7 +76,7 @@
       "pair": "001__XMIDI_exciting_rock_03UK2VCV",
       "system": "amt_palette",
       "genre": "rock",
-      "content": 0.9124894493860587,
+      "content": 0.9283700836445786,
       "harmony_generated": 0.0,
       "generation": {
         "sampler": "bounded",
@@ -99,7 +99,7 @@
       "pair": "001__XMIDI_exciting_rock_03UK2VCV",
       "system": "ours_no_style",
       "genre": "rock",
-      "content": 0.9124894493860587,
+      "content": 0.9283700836445786,
       "harmony_generated": 0.0,
       "generation": {
         "sampler": "bounded-v2",
@@ -127,7 +127,7 @@
       "pair": "001__XMIDI_exciting_rock_03UK2VCV",
       "system": "ours",
       "genre": "rock",
-      "content": 0.9124894493860587,
+      "content": 0.9283700836445786,
       "harmony_generated": 0.0,
       "generation": {
         "sampler": "bounded-v2",
@@ -155,7 +155,7 @@
       "pair": "001__XMIDI_exciting_rock_03UK2VCV",
       "system": "ref_s0",
       "genre": "rock",
-      "content": 0.9124894493860587,
+      "content": 0.9283700836445786,
       "harmony_generated": 0.0,
       "generation": {
         "sampler": "bounded",
@@ -178,7 +178,7 @@
       "pair": "001__XMIDI_exciting_rock_03UK2VCV",
       "system": "ref_rerank",
       "genre": "rock",
-      "content": 0.9124894493860587,
+      "content": 0.9283700836445786,
       "harmony_generated": 0.0,
       "generation": {
         "sampler": "bounded",
@@ -216,8 +216,8 @@
       "pair": "001__XMIDI_exciting_rock_03UK2VCV",
       "system": "layered",
       "genre": "rock",
-      "content": 0.8288230729741729,
-      "harmony_generated": 0.6882866109502267,
+      "content": 0.8141754380167207,
+      "harmony_generated": 0.6822713828800201,
       "generation": {
         "sampler": "bounded",
         "seed": 0,
@@ -239,8 +239,8 @@
       "pair": "001__XMIDI_exciting_rock_03UK2VCV",
       "system": "g2g",
       "genre": "rock",
-      "content": 0.917904112145779,
-      "harmony_generated": 0.9067009621044887,
+      "content": 0.9250730328404475,
+      "harmony_generated": 0.9177210487411587,
       "generation": {
         "sampler": "external",
         "model": "v01_drums",
@@ -260,7 +260,7 @@
       "pair": "001__XMIDI_happy_jazz_002NO7P3",
       "system": "amt_palette",
       "genre": "jazz",
-      "content": 0.9124894493860587,
+      "content": 0.9283700836445786,
       "harmony_generated": 0.0,
       "generation": {
         "sampler": "bounded",
@@ -283,7 +283,7 @@
       "pair": "001__XMIDI_happy_jazz_002NO7P3",
       "system": "ours_no_style",
       "genre": "jazz",
-      "content": 0.9124894493860587,
+      "content": 0.9283700836445786,
       "harmony_generated": 0.0,
       "generation": {
         "sampler": "bounded-v2",
@@ -311,7 +311,7 @@
       "pair": "001__XMIDI_happy_jazz_002NO7P3",
       "system": "ours",
       "genre": "jazz",
-      "content": 0.9124894493860587,
+      "content": 0.9283700836445786,
       "harmony_generated": 0.0,
       "generation": {
         "sampler": "bounded-v2",
@@ -339,7 +339,7 @@
       "pair": "001__XMIDI_happy_jazz_002NO7P3",
       "system": "ref_s0",
       "genre": "jazz",
-      "content": 0.9124894493860587,
+      "content": 0.9283700836445786,
       "harmony_generated": 0.0,
       "generation": {
         "sampler": "bounded",
@@ -362,8 +362,8 @@
       "pair": "001__XMIDI_happy_jazz_002NO7P3",
       "system": "ref_rerank",
       "genre": "jazz",
-      "content": 0.9703126088548667,
-      "harmony_generated": 0.9208807929933167,
+      "content": 0.9727890611479622,
+      "harmony_generated": 0.9262143134366478,
       "generation": {
         "sampler": "bounded",
         "seed": 1,
@@ -400,8 +400,8 @@
       "pair": "001__XMIDI_happy_jazz_002NO7P3",
       "system": "layered",
       "genre": "jazz",
-      "content": 0.899758482908574,
-      "harmony_generated": 0.779884698595554,
+      "content": 0.9046156680073245,
+      "harmony_generated": 0.8038915889745004,
       "generation": {
         "sampler": "bounded",
         "seed": 0,
@@ -423,8 +423,8 @@
       "pair": "001__XMIDI_happy_jazz_002NO7P3",
       "system": "g2g",
       "genre": "jazz",
-      "content": 0.918274647652704,
-      "harmony_generated": 0.9142377372864645,
+      "content": 0.9169713925650267,
+      "harmony_generated": 0.9126331709690867,
       "generation": {
         "sampler": "external",
         "model": "v01_drums",
@@ -444,8 +444,8 @@
       "pair": "001__XMIDI_funny_classical_T4EHWA4J",
       "system": "amt_palette",
       "genre": "classical",
-      "content": 0.9283639823294875,
-      "harmony_generated": 0.6215066828307175,
+      "content": 0.9359857851047387,
+      "harmony_generated": 0.6298237602423555,
       "generation": {
         "sampler": "bounded",
         "seed": 0,
@@ -467,8 +467,8 @@
       "pair": "001__XMIDI_funny_classical_T4EHWA4J",
       "system": "ours_no_style",
       "genre": "classical",
-      "content": 0.8989551283256239,
-      "harmony_generated": 0.14643004539061158,
+      "content": 0.9156510228101481,
+      "harmony_generated": 0.14487234030498042,
       "generation": {
         "sampler": "bounded-v2",
         "seed": 0,
@@ -495,8 +495,8 @@
       "pair": "001__XMIDI_funny_classical_T4EHWA4J",
       "system": "ours",
       "genre": "classical",
-      "content": 0.9086617668882768,
-      "harmony_generated": 0.03665629783413503,
+      "content": 0.8857006287072221,
+      "harmony_generated": 0.028981059371681547,
       "generation": {
         "sampler": "bounded-v2",
         "seed": 0,
@@ -523,8 +523,8 @@
       "pair": "001__XMIDI_funny_classical_T4EHWA4J",
       "system": "ref_s0",
       "genre": "classical",
-      "content": 0.8364658047590856,
-      "harmony_generated": 0.6080063697407738,
+      "content": 0.851420438939389,
+      "harmony_generated": 0.6083422000681261,
       "generation": {
         "sampler": "bounded",
         "seed": 0,
@@ -546,8 +546,8 @@
       "pair": "001__XMIDI_funny_classical_T4EHWA4J",
       "system": "ref_rerank",
       "genre": "classical",
-      "content": 0.9149387281878817,
-      "harmony_generated": 0.7918277669759174,
+      "content": 0.9040563769059141,
+      "harmony_generated": 0.7938527693271983,
       "generation": {
         "sampler": "bounded",
         "seed": 1,
@@ -584,8 +584,8 @@
       "pair": "001__XMIDI_funny_classical_T4EHWA4J",
       "system": "layered",
       "genre": "classical",
-      "content": 0.9510694150280806,
-      "harmony_generated": 0.934139198886204,
+      "content": 0.9550133936533759,
+      "harmony_generated": 0.9356128974529234,
       "generation": {
         "sampler": "bounded",
         "seed": 0,
@@ -607,8 +607,8 @@
       "pair": "001__XMIDI_funny_classical_T4EHWA4J",
       "system": "g2g",
       "genre": "classical",
-      "content": 0.9016363725346375,
-      "harmony_generated": 0.8389736682266175,
+      "content": 0.9108239390843782,
+      "harmony_generated": 0.8564354147659929,
       "generation": {
         "sampler": "external",
         "model": "v01_drums",
@@ -628,8 +628,8 @@
       "pair": "001__XMIDI_funny_country_L2PI1QMA",
       "system": "amt_palette",
       "genre": "country",
-      "content": 0.8994882404437083,
-      "harmony_generated": 0.6626622426039052,
+      "content": 0.9001354236202188,
+      "harmony_generated": 0.6800528709646538,
       "generation": {
         "sampler": "bounded",
         "seed": 0,
@@ -651,7 +651,7 @@
       "pair": "001__XMIDI_funny_country_L2PI1QMA",
       "system": "ours_no_style",
       "genre": "country",
-      "content": 0.9124894493860587,
+      "content": 0.9283700836445786,
       "harmony_generated": 0.0,
       "generation": {
         "sampler": "bounded-v2",
@@ -679,7 +679,7 @@
       "pair": "001__XMIDI_funny_country_L2PI1QMA",
       "system": "ours",
       "genre": "country",
-      "content": 0.9124894493860587,
+      "content": 0.9283700836445786,
       "harmony_generated": 0.0,
       "generation": {
         "sampler": "bounded-v2",
@@ -707,8 +707,8 @@
       "pair": "001__XMIDI_funny_country_L2PI1QMA",
       "system": "ref_s0",
       "genre": "country",
-      "content": 0.8994882404437083,
-      "harmony_generated": 0.6626622426039052,
+      "content": 0.9001354236202188,
+      "harmony_generated": 0.6800528709646538,
       "generation": {
         "sampler": "bounded",
         "seed": 0,
@@ -730,8 +730,8 @@
       "pair": "001__XMIDI_funny_country_L2PI1QMA",
       "system": "ref_rerank",
       "genre": "country",
-      "content": 0.8994882404437083,
-      "harmony_generated": 0.6626622426039052,
+      "content": 0.9001354236202188,
+      "harmony_generated": 0.6800528709646538,
       "generation": {
         "sampler": "bounded",
         "seed": 0,
@@ -768,8 +768,8 @@
       "pair": "001__XMIDI_funny_country_L2PI1QMA",
       "system": "layered",
       "genre": "country",
-      "content": 0.9177921256787632,
-      "harmony_generated": 0.8739080504129876,
+      "content": 0.923134269144252,
+      "harmony_generated": 0.8852952007582637,
       "generation": {
         "sampler": "bounded",
         "seed": 0,
@@ -791,8 +791,8 @@
       "pair": "001__XMIDI_funny_country_L2PI1QMA",
       "system": "g2g",
       "genre": "country",
-      "content": 0.9168272168856708,
-      "harmony_generated": 0.8825264340542208,
+      "content": 0.9251482648375986,
+      "harmony_generated": 0.8908345276718587,
       "generation": {
         "sampler": "external",
         "model": "v01_drums",
@@ -812,7 +812,7 @@
       "pair": "002__XMIDI_exciting_rock_03UK2VCV",
       "system": "amt_palette",
       "genre": "rock",
-      "content": 0.898784656461286,
+      "content": 0.9124466807656502,
       "harmony_generated": 0.0,
       "generation": {
         "sampler": "bounded",
@@ -835,8 +835,8 @@
       "pair": "002__XMIDI_exciting_rock_03UK2VCV",
       "system": "layered",
       "genre": "rock",
-      "content": 0.8022794857893951,
-      "harmony_generated": 0.7197155174975984,
+      "content": 0.8014194077989572,
+      "harmony_generated": 0.7103953598848312,
       "generation": {
         "sampler": "bounded",
         "seed": 0,
@@ -858,8 +858,8 @@
       "pair": "002__XMIDI_exciting_rock_03UK2VCV",
       "system": "g2g",
       "genre": "rock",
-      "content": 0.8726928169840261,
-      "harmony_generated": 0.8616897817497134,
+      "content": 0.881963987643616,
+      "harmony_generated": 0.8741976730378982,
       "generation": {
         "sampler": "external",
         "model": "v01_drums",
@@ -879,7 +879,7 @@
       "pair": "002__XMIDI_happy_jazz_002NO7P3",
       "system": "amt_palette",
       "genre": "jazz",
-      "content": 0.898784656461286,
+      "content": 0.9124466807656502,
       "harmony_generated": 0.0,
       "generation": {
         "sampler": "bounded",
@@ -902,8 +902,8 @@
       "pair": "002__XMIDI_happy_jazz_002NO7P3",
       "system": "layered",
       "genre": "jazz",
-      "content": 0.8414906383824832,
-      "harmony_generated": 0.7435607733255062,
+      "content": 0.8492703983091789,
+      "harmony_generated": 0.7480239595772031,
       "generation": {
         "sampler": "bounded",
         "seed": 0,
@@ -925,8 +925,8 @@
       "pair": "002__XMIDI_happy_jazz_002NO7P3",
       "system": "g2g",
       "genre": "jazz",
-      "content": 0.9289511788747482,
-      "harmony_generated": 0.924590334561081,
+      "content": 0.9343235369380427,
+      "harmony_generated": 0.9304946269314242,
       "generation": {
         "sampler": "external",
         "model": "v01_drums",
@@ -946,8 +946,8 @@
       "pair": "002__XMIDI_funny_classical_T4EHWA4J",
       "system": "amt_palette",
       "genre": "classical",
-      "content": 0.9203397388149892,
-      "harmony_generated": 0.8169325900865981,
+      "content": 0.9320842264495837,
+      "harmony_generated": 0.8326437133553468,
       "generation": {
         "sampler": "bounded",
         "seed": 0,
@@ -969,8 +969,8 @@
       "pair": "002__XMIDI_funny_classical_T4EHWA4J",
       "system": "layered",
       "genre": "classical",
-      "content": 0.789747545172713,
-      "harmony_generated": 0.7185747265524838,
+      "content": 0.8090818801986608,
+      "harmony_generated": 0.739573402881545,
       "generation": {
         "sampler": "bounded",
         "seed": 0,
@@ -992,8 +992,8 @@
       "pair": "002__XMIDI_funny_classical_T4EHWA4J",
       "system": "g2g",
       "genre": "classical",
-      "content": 0.844941612693263,
-      "harmony_generated": 0.8121960901798472,
+      "content": 0.854262409780467,
+      "harmony_generated": 0.8252657888779882,
       "generation": {
         "sampler": "external",
         "model": "v01_drums",
@@ -1013,8 +1013,8 @@
       "pair": "002__XMIDI_funny_country_L2PI1QMA",
       "system": "amt_palette",
       "genre": "country",
-      "content": 0.9394967965938668,
-      "harmony_generated": 0.9157620734584412,
+      "content": 0.9591608149285962,
+      "harmony_generated": 0.9347848286493068,
       "generation": {
         "sampler": "bounded",
         "seed": 0,
@@ -1036,8 +1036,8 @@
       "pair": "002__XMIDI_funny_country_L2PI1QMA",
       "system": "layered",
       "genre": "country",
-      "content": 0.9012804232284617,
-      "harmony_generated": 0.8116303582038964,
+      "content": 0.8965465947093013,
+      "harmony_generated": 0.8204029665565383,
       "generation": {
         "sampler": "bounded",
         "seed": 0,
@@ -1059,8 +1059,8 @@
       "pair": "002__XMIDI_funny_country_L2PI1QMA",
       "system": "g2g",
       "genre": "country",
-      "content": 0.8729458694133523,
-      "harmony_generated": 0.8534161790225377,
+      "content": 0.8679271200252152,
+      "harmony_generated": 0.8522882647679814,
       "generation": {
         "sampler": "external",
         "model": "v01_drums",
@@ -1286,5 +1286,6 @@
       "melody_index": 0,
       "preparation": "archived onset-only clips"
     }
-  }
+  },
+  "chroma": "12 Hz, all frames intersecting each positive-duration pitched note"
 }

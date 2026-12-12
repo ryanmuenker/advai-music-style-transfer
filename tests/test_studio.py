@@ -1,0 +1,87 @@
+import io
+import unittest
+from functools import partial
+from pathlib import Path
+from unittest.mock import patch
+
+import pretty_midi
+from werkzeug.exceptions import BadRequest
+
+from mst import studio
+from mst.instruments import DRUMS
+
+
+def upload(*tracks, tempo=120):
+    midi = pretty_midi.PrettyMIDI(initial_tempo=tempo)
+    midi.instruments.extend(tracks)
+    data = io.BytesIO()
+    midi.write(data)
+    data.seek(0)
+    return data, 'clip.mid'
+
+
+def melody(start=0, end=4):
+    lead = pretty_midi.Instrument(0, name='melody')
+    lead.notes.append(pretty_midi.Note(90, 72, start, end))
+    return lead
+
+
+def rhythm(program, start=0):
+    part = pretty_midi.Instrument(0 if program == DRUMS else program, is_drum=program == DRUMS)
+    part.notes = [pretty_midi.Note(80, 36, start + i / 2, start + i / 2 + 0.25) for i in range(8)]
+    return part
+
+
+class StudioTests(unittest.TestCase):
+    def test_slow_song_limit_applies_to_available_excerpt(self):
+        for start, onset in ((0, 0), (48, 49)):
+            data = {'bars': '8', 'source': upload(melody(onset, start + 10), tempo=50)}
+            with studio.app.test_request_context('/api/preview', method='POST', data=data):
+                _, _, offset, length = studio._source()
+                self.assertAlmostEqual(offset, start)
+                self.assertAlmostEqual(length, 10, places=2)
+        data = {'bars': '8', 'source': upload(melody(end=40), tempo=50)}
+        with studio.app.test_request_context('/api/preview', method='POST', data=data):
+            with self.assertRaisesRegex(BadRequest, '36 seconds'):
+                studio._source()
+
+    def test_missing_soundfont_leaves_no_preview_files(self):
+        directory = Path(studio.media.name)
+        before = set(directory.iterdir())
+        render = partial(studio.render, soundfont=directory / 'missing.sf2')
+        data = {'bars': '2', 'source': upload(melody())}
+        with studio.app.test_request_context('/api/preview', method='POST', data=data):
+            with patch.object(studio, 'render', render), self.assertRaisesRegex(OSError, 'soundfont'):
+                studio._preview()
+        self.assertEqual(set(directory.iterdir()), before)
+
+    def test_interrupted_publication_cleans_partial_wav_and_midi(self):
+        directory = Path(studio.media.name)
+        before = set(directory.iterdir())
+
+        def interrupted(path, wav):
+            wav.write_bytes(b'RIFF')
+            raise OSError('disk full')
+
+        data = {'bars': '2', 'source': upload(melody())}
+        with studio.app.test_request_context('/api/preview', method='POST', data=data):
+            with patch.object(studio, 'render', interrupted), self.assertRaisesRegex(OSError, 'disk full'):
+                studio._preview()
+        self.assertEqual(set(directory.iterdir()), before)
+
+    def test_only_populated_controls_exclude_reference_and_preset_bass(self):
+        def instruments(source, *reference):
+            data = {'bars': '2', 'genre': 'jazz', 'source': upload(*source)}
+            if reference:
+                data['reference'] = upload(*reference)
+            with studio.app.test_request_context('/api/generate', method='POST', data=data):
+                return studio._settings()[3]
+
+        bass, drums = rhythm(33), rhythm(DRUMS)
+        for source in ([melody()], [melody(), rhythm(32, start=5)]):
+            self.assertEqual(instruments(source, bass), [33])
+            self.assertEqual(instruments(source, drums, bass), [DRUMS, 33])
+            self.assertIn(32, instruments(source))
+        source = [melody(), rhythm(32)]
+        self.assertEqual(instruments(source, drums, bass), [DRUMS])
+        self.assertNotIn(32, instruments(source))

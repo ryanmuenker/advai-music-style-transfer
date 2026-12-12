@@ -62,12 +62,15 @@ def scores(train, test, test_transposed=None):
 
 
 def style_map(x, genres, path):
+    if len(x) < 2:
+        return None
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from sklearn.manifold import TSNE
     with threadpool_limits(1):
-        xy = TSNE(init="pca", perplexity=30, random_state=0).fit_transform(StandardScaler().fit_transform(x))
+        tsne = TSNE(init="pca", perplexity=min(30, len(x) - 1), random_state=0)
+        xy = tsne.fit_transform(StandardScaler().fit_transform(x))
     fig, ax = plt.subplots(figsize=(7, 6))
     for g, name in enumerate(XMIDI_GENRES):
         m = genres == g
@@ -78,6 +81,8 @@ def style_map(x, genres, path):
     ax.set_title("Style embeddings (t-SNE), held-out XMIDI songs")
     fig.tight_layout()
     fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return path
 
 
 def _stratified_indices(genres, count):
@@ -134,13 +139,13 @@ def main():
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps(results, indent=2))
-    style_map(trained_test[0], trained_test[2], out / "style_map.png")
+    map_path = style_map(trained_test[0], trained_test[2], out / "style_map.png")
     print("| features | linear probe (genre) | kNN (genre) | same-song retrieval | retrieval, transposed ±6 |")
     print("|---|---|---|---|---|")
     for k, v in results.items():
         print(f"| {k} | {v['linear_probe']:.3f} | {v['knn']:.3f} | {v['same_song_retrieval']:.3f} | "
               f"{v['retrieval_transposed']:.3f} |")
-    print(f"chance (genre) = {1 / len(XMIDI_GENRES):.3f}; {len(test_ds.store)} test songs; map: {out / 'style_map.png'}")
+    print(f"chance (genre) = {1 / len(XMIDI_GENRES):.3f}; {len(test_ds.store)} test songs; map: {map_path or 'skipped'}")
 
 
 if __name__ == "__main__":

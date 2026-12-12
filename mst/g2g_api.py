@@ -1,4 +1,5 @@
 import argparse
+import math
 import time
 from pathlib import Path
 
@@ -27,15 +28,27 @@ def to_sequence(pm):
 
 
 def to_midi(ns):
-    qpm = ns.tempos[0].qpm if ns.tempos else 120.0
+    if not ns.notes:
+        raise ValueError("empty accompaniment")
+    if not ns.tempos or any(not math.isfinite(t.qpm) or t.qpm <= 0 or not math.isfinite(t.time) or t.time < 0
+                            for t in ns.tempos):
+        raise ValueError("missing or invalid tempo")
+    qpm = ns.tempos[0].qpm
+    if not 1 <= 60_000_000 / qpm < 2 ** 24:
+        raise ValueError("tempo outside the MIDI range")
     pm = pretty_midi.PrettyMIDI(initial_tempo=qpm)
     tracks = {}
     for n in ns.notes:
+        if not (0 <= n.pitch <= 127 and 0 <= n.program <= 127 and 1 <= n.velocity <= 127 and n.instrument >= 0
+                and 0 <= n.start_time < n.end_time < math.inf):
+            raise ValueError("invalid MIDI note")
+        if pm.time_to_tick(n.end_time) <= pm.time_to_tick(n.start_time):
+            raise ValueError("note shorter than MIDI resolution")
         key = (n.instrument, n.program, n.is_drum)
         if key not in tracks:
             tracks[key] = pretty_midi.Instrument(program=n.program, is_drum=n.is_drum)
             pm.instruments.append(tracks[key])
-        tracks[key].notes.append(pretty_midi.Note(n.velocity or 80, n.pitch, n.start_time, n.end_time))
+        tracks[key].notes.append(pretty_midi.Note(n.velocity, n.pitch, n.start_time, n.end_time))
     return pm
 
 

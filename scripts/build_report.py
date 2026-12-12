@@ -48,9 +48,9 @@ def transfer_fields(data):
         system, pair = row["system"], row["pair"]
         if system in rows:
             generation = row.get("generation", {})
-            samplers = {"external"} if system == "g2g" else {"bounded", "bounded-v2"}
+            samplers = {"external"} if system == "g2g" else {"bounded", "bounded-v2", "bounded-v3"}
             if system in ("ours", "ours_no_style"):
-                samplers = {"bounded-v2"}
+                samplers = {"bounded-v2", "bounded-v3"}
             if generation.get("sampler") not in samplers or not generation.get("midi_sha256"):
                 raise ValueError(f"{pair}: unknown or incompatible generation record for {system}")
             if system == "ref_rerank":
@@ -165,10 +165,10 @@ def report_text():
         conditioning_readout=(f"On the corrected validation sample, next-token loss fell from "
                               f"{first['valid_loss']:.3f} to {last['valid_loss']:.3f} nats per token "
                               f"({1-last['valid_loss']/first['valid_loss']:.1%} lower). At step 400 the wrong-song "
-                              f"penalty was {last['style_gap']:.4f}, compared with {history[-1]['style_gap']:.4f} "
-                              f"under the original sampling rules. Over the opening, the wrong-song difference "
-                              f"was {last['opening_gap_wrong_style']:+.4f}; removing style instead cost "
-                              f"{last['opening_gap_no_style']:.4f} nats per token."),
+                              f"difference was {last['style_gap']:+.4f}, compared with {history[-1]['style_gap']:+.4f} "
+                              f"under the original sampling rules. Over the opening, the differences were "
+                              f"{last['opening_gap_wrong_style']:+.4f} for the wrong song and "
+                              f"{last['opening_gap_no_style']:+.4f} for no style, in nats per token."),
         demo_readout=(f"The allowed set switches at {demo['switch_seconds']:.2f} seconds of a "
                       f"{demo['length_seconds']:.2f}-second clip."),
     )

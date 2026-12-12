@@ -50,16 +50,12 @@ def prepare(args):
     print(json.dumps(meta))
 
 
-def merge(args):
-    pair_dir = Path(args.pair_dir)
-    meta = json.loads((pair_dir / "pair.json").read_text())
+def merged_arrangement(meta, genre, raw):
     song = pretty_midi.PrettyMIDI(meta["song"])
     if "melody_index" not in meta:
         raise ValueError("missing melody index; run mst.g2g prepare again before merging")
     melody = song.instruments[meta["melody_index"]]
-    lead = GENRES[args.genre]["lead"] if args.genre else melody.program
-
-    raw = pretty_midi.PrettyMIDI(str(pair_dir / "g2g_raw.mid"))
+    lead = GENRES[genre]["lead"] if genre else melody.program
     raw_tempo = float(raw.get_tempo_changes()[1][0])
     stretch = meta["length"] / (meta["bars"] * 4 * 60.0 / raw_tempo)
     output = pretty_midi.PrettyMIDI(initial_tempo=raw_tempo / stretch)
@@ -69,7 +65,18 @@ def merge(args):
         part = pretty_midi.Instrument(program=inst.program, is_drum=inst.is_drum)
         part.notes = [pretty_midi.Note(n.velocity, n.pitch, n.start * stretch, n.end * stretch) for n in inst.notes]
         output.instruments.append(part)
+    if not any(i.notes for i in output.instruments):
+        raise ValueError("Groove2Groove returned no accompaniment after lead exclusion")
     output.instruments.append(clip_part(melody.notes, meta["start"], meta["length"], lead, "melody"))
+    return output
+
+
+def merge(args):
+    pair_dir = Path(args.pair_dir)
+    meta = json.loads((pair_dir / "pair.json").read_text())
+    raw = pretty_midi.PrettyMIDI(str(pair_dir / "g2g_raw.mid"))
+    output = merged_arrangement(meta, args.genre, raw)
+    lead = output.instruments[-1].program
     write_midi(output, pair_dir / "g2g.mid")
 
     source = pretty_midi.PrettyMIDI(str(pair_dir / "source.mid"))

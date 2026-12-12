@@ -1,14 +1,17 @@
 import argparse
 import json
 import re
+import shutil
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import pretty_midi
 import torch
+from filelock import FileLock, Timeout
 
-from mst.benchmark import clip_hashes, digest, plan_pairs, provenance, record, reusable, write_json
+from mst.benchmark import clip_hashes, digest, plan_pairs, provenance, publish, reusable, write_json, write_text
 from mst.conditioned import StyledLM
 from mst.encoder import load as load_encoder
 from mst.encoder_data import WindowDataset
@@ -18,7 +21,7 @@ from mst.instruments import GENRES, palette, reference_palette
 from mst.melody import (bars_to_seconds, clip_part, controls_clip, default_start, find_bass, find_melody,
                         song_tempo, source_clip)
 from mst.metrics import content_scores
-from mst.rolls import scoring_roll
+from mst.rolls import BAR, WINDOW, scoring_roll
 from mst.transfer import BASE_MODEL, arrange, arrange_layered, layer_order, load_model
 
 SEEDS = 3
@@ -44,7 +47,9 @@ LABELS = {
 
 def genre_of(path, fallback=None):
     match = re.match(r"XMIDI_[^_]+_([^_]+)_", Path(path).name)
-    genre = match.group(1).lower() if match else fallback
+    genre = match.group(1).lower() if match else None
+    if genre not in GENRES:
+        genre = fallback
     if genre not in GENRES:
         raise ValueError(f"{path}: specify --reference-genre for a reference without a known XMIDI genre")
     return genre
@@ -75,8 +80,16 @@ def retime(pm, tempo):
 
 
 def prepare(out, inputs):
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=out.parent) as tmp:
+        stage = Path(tmp)
+        meta = _prepare(stage, inputs)
+        stage.replace(out)
+    return meta
+
+
+def _prepare(out, inputs):
     song, reference, genre, bars = (inputs[k] for k in ("song", "reference", "genre", "bars"))
-    out.mkdir(parents=True, exist_ok=True)
     pm = pretty_midi.PrettyMIDI(song)
     melody = find_melody(pm)
     start, length = default_start(pm, melody), bars_to_seconds(pm, bars)
@@ -119,14 +132,10 @@ def rerank(pairs, encoder_path):
         sims = [float(torch.cosine_similarity(embed_clip(c, encoder, device, meta["lead"]), target, dim=0))
                 for c in candidates]
         best = int(np.argmax(sims))
-        tmp = d / "ref_rerank.tmp.mid"
-        tmp.write_bytes(candidates[best].read_bytes())
-        path = d / "ref_rerank.mid"
-        tmp.replace(path)
         selection = dict(similarities=sims, chosen=best, encoder_sha256=digest(encoder_path), exclude=meta["lead"],
                          candidates=[digest(c) for c in candidates])
-        write_json(d / "rerank.json", selection)
-        record(path, {**provenance(candidates[best]), "selection": selection})
+        publish(d / "ref_rerank.mid", {**provenance(candidates[best]), "selection": selection},
+                lambda stage: shutil.copyfile(candidates[best], stage))
 
 
 def generate(pairs, systems, conditioned_path, encoder_path, seed, top_p):
@@ -136,7 +145,7 @@ def generate(pairs, systems, conditioned_path, encoder_path, seed, top_p):
     weights = None
     for system in systems:
         spec = AMT_SYSTEMS[system]
-        settings = dict(sampler="bounded-v2", seed=spec.get("seed", seed), top_p=top_p, model=BASE_MODEL,
+        settings = dict(sampler="bounded-v3", seed=spec.get("seed", seed), top_p=top_p, model=BASE_MODEL,
                         palette=spec["palette"])
         if spec["model"] == "conditioned":
             if weights is None:
@@ -144,7 +153,12 @@ def generate(pairs, systems, conditioned_path, encoder_path, seed, top_p):
                            ("config.json", "style.pt", "adapter/adapter_config.json", "adapter/adapter_model.safetensors")}
             settings["model"] = weights
             settings["encoder_sha256"] = digest(encoder_path) if spec["style"] else None
-        todo = [(d, m) for d, m in pairs if not reusable(d / f"{system}.mid", settings)]
+        todo = []
+        for d, meta in pairs:
+            if not reusable(d / f"{system}.mid", settings):
+                todo.append((d, meta))
+            elif system == "layered":
+                (d / "layers.pt").unlink(missing_ok=True)
         if not todo:
             continue
         key = spec["model"]
@@ -158,18 +172,22 @@ def generate(pairs, systems, conditioned_path, encoder_path, seed, top_p):
             if key == "conditioned":
                 lm = StyledLM(model, embed_clip(d / "style.mid", encoder, model.device) if spec["style"] else None)
             bass = GENRES[meta["genre"]]["bass"]
-            allowed = {"genre": lambda: palette(meta["genre"], meta["lead"], bass),
-                       "reference": lambda: reference_palette(pretty_midi.PrettyMIDI(str(d / "style.mid")), meta["lead"], bass),
-                       "layered": lambda: reference_palette(pretty_midi.PrettyMIDI(str(d / "style.mid")), meta["lead"], bass),
-                       None: lambda: None}[spec["palette"]]()
+            if bass not in meta["control_programs"]:
+                bass = None
+            allowed = None
+            if spec["palette"] == "genre":
+                allowed = palette(meta["genre"], meta["lead"], bass)
+            elif spec["palette"] in ("reference", "layered"):
+                style = pretty_midi.PrettyMIDI(str(d / "style.mid"))
+                allowed = reference_palette(style, meta["lead"], bass)
+                if not allowed:
+                    failures.append(dict(pair=d.name, system=system, reason="no eligible reference instruments"))
+                    continue
             torch.manual_seed(settings["seed"])
             t0 = time.time()
             try:
                 if spec["palette"] == "layered":
-                    if not allowed:
-                        failures.append(dict(pair=d.name, system=system, reason="no eligible reference instruments"))
-                        continue
-                    order = layer_order(pretty_midi.PrettyMIDI(str(d / "style.mid")), allowed)
+                    order = layer_order(style, allowed)
                     result = arrange_layered(lm, d / "controls.mid", meta["length"], meta["control_programs"],
                                              order, top_p, d / "layers.pt")
                 else:
@@ -180,11 +198,8 @@ def generate(pairs, systems, conditioned_path, encoder_path, seed, top_p):
                 print(f"{d.name} {system}: {reason}; skipped", flush=True)
                 continue
             path = d / f"{system}.mid"
-            tmp = d / f"{system}.raw.mid"
-            result.save(str(tmp))
-            write_midi(retime(pretty_midi.PrettyMIDI(str(tmp)), meta["tempo"]), path)
-            record(path, settings)
-            tmp.unlink()
+            output = retime(pretty_midi.PrettyMIDI(mido_object=result), meta["tempo"])
+            publish(path, settings, lambda stage: output.write(str(stage)))
             if system == "layered":
                 (d / "layers.pt").unlink(missing_ok=True)
             print(f"{d.name} {system} {time.time() - t0:.0f}s", flush=True)
@@ -192,23 +207,26 @@ def generate(pairs, systems, conditioned_path, encoder_path, seed, top_p):
 
 
 def run_g2g(pairs):
-    from types import SimpleNamespace
-
-    from mst.g2g import merge
+    from mst.g2g import merged_arrangement
     from mst.g2g_api import transfer
     failures = []
+    settings = dict(sampler="external", model="v01_drums", temperature=0.6)
     for d, meta in pairs:
-        if (d / "g2g.mid").exists():
+        path = d / "g2g.mid"
+        if reusable(path, settings):
             continue
         try:
-            raw = transfer(pretty_midi.PrettyMIDI(str(d / "content.mid")), pretty_midi.PrettyMIDI(str(d / "style.mid")))
-        except RuntimeError as e:
+            content = pretty_midi.PrettyMIDI(str(d / "content.mid"))
+            raw = transfer(content, pretty_midi.PrettyMIDI(str(d / "style.mid")))
+            output = merged_arrangement(meta, meta["genre"], raw)
+            scores = content_scores(pretty_midi.PrettyMIDI(str(d / "source.mid")), output, content, [meta["lead"]])
+            write_midi(raw, d / "g2g_raw.mid")
+            write_json(d / "g2g_metrics.json", scores)
+            publish(path, settings, lambda stage: output.write(str(stage)))
+        except (RuntimeError, ValueError, OverflowError) as e:
             failures.append(dict(pair=d.name, system="g2g", reason=str(e)))
             print(f"{d.name} g2g failed: {e}", flush=True)
             continue
-        write_midi(raw, d / "g2g_raw.mid")
-        merge(SimpleNamespace(pair_dir=str(d), genre=meta["genre"]))
-        record(d / "g2g.mid", dict(sampler="external", model="v01_drums", temperature=0.6))
         time.sleep(3)
     return failures
 
@@ -300,7 +318,7 @@ def main():
     ap.add_argument("--systems", nargs="+", default=["amt_palette", "ref", "ours", "ours_no_style"],
                     help="Local only by default. Explicit g2g sends excerpts to the public Groove2Groove service.",
                     choices=["amt_free", "amt_palette", "ref", "layered", "ours", "ours_no_style", "g2g"])
-    ap.add_argument("--bars", type=int, default=8)
+    ap.add_argument("--bars", type=int, choices=range(1, WINDOW // BAR + 1), default=WINDOW // BAR)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--top-p", type=float, default=0.95)
     ap.add_argument("--out", default="outputs/benchmark")
@@ -308,14 +326,23 @@ def main():
     args = ap.parse_args()
 
     out = Path(args.out)
-    references = args.references or pick_references(args.rolls, args.midi_dir, args.genres, args.per_genre)
-    if not references or args.bars < 1:
-        ap.error("Select at least one reference and a positive number of bars")
+    out.mkdir(parents=True, exist_ok=True)
+    lock = FileLock(out / ".benchmark.lock", timeout=0)
     try:
-        genres = {ref: genre_of(ref, args.reference_genre) for ref in references}
-        plan = plan_pairs(args.songs, references, out, args.bars, genres, args.score_only)
+        with lock:
+            _run(args, out)
+    except Timeout:
+        ap.error(f"Another benchmark is using {out}. Choose a separate --out.")
     except ValueError as error:
         ap.error(str(error))
+
+
+def _run(args, out):
+    references = args.references or pick_references(args.rolls, args.midi_dir, args.genres, args.per_genre)
+    if not references:
+        raise ValueError("Select at least one reference")
+    genres = {ref: genre_of(ref, args.reference_genre) for ref in references}
+    plan = plan_pairs(args.songs, references, out, args.bars, genres, args.score_only)
     pairs = [(d, meta if "length" in meta else prepare(d, meta)) for d, meta in plan.items()]
     print(f"{len(pairs)} pairs: {len(args.songs)} songs x {len(references)} references", flush=True)
     amt = [x for s in args.systems if s != "g2g" for x in ([f"ref_s{k}" for k in range(SEEDS)] if s == "ref" else [s])]
@@ -338,7 +365,7 @@ def main():
     write_json(out / "results.json", dict(summary=summary, rows=rows, references=references,
                                           scoring_encoder_sha256=digest(args.encoder), failures=failures,
                                           inputs={d.name: meta for d, meta in pairs}))
-    (out / "results.md").write_text(table + "\n")
+    write_text(out / "results.md", table + "\n")
     print(table)
 
 

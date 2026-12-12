@@ -56,7 +56,7 @@ def load(path, device="cpu"):
 
 @torch.no_grad()
 def reference_style(midi_path, model, device):
-    notes = song_notes(pretty_midi.PrettyMIDI(str(midi_path)))
+    notes = song_notes(pretty_midi.PrettyMIDI(str(midi_path)), pad_short=True)
     if notes is None:
         raise ValueError(f"{midi_path}: no beat grid or notes")
     starts = np.arange(0, max(1, length_steps(notes) - WINDOW + 1), 2 * BAR)

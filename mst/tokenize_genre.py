@@ -37,7 +37,8 @@ def main():
     ap.add_argument("--out", default="data/tokens")
     args = ap.parse_args()
 
-    files = [p for p in Path(args.xmidi_dir).rglob("*.mid*") if genre_of(p) == args.genre]
+    root = Path(args.xmidi_dir)
+    files = [p for p in root.rglob("*") if p.suffix.lower() in {".mid", ".midi"} and genre_of(p) == args.genre]
     if not files:
         raise SystemExit(f"no XMIDI files for genre {args.genre!r} in {args.xmidi_dir}")
     random.Random(0).shuffle(files)
@@ -45,8 +46,9 @@ def main():
 
     out = Path(args.out) / args.genre
     compound_dir = out / "compound"
-    compound_dir.mkdir(parents=True, exist_ok=True)
-    jobs = [(p, compound_dir / f"{p.stem}.compound.txt") for p in files]
+    jobs = [(p, compound_dir / p.parent.relative_to(root) / f"{p.name}.compound.txt") for p in files]
+    for parent in {dst.parent for _, dst in jobs}:
+        parent.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor() as ex:
         done = [d for d in ex.map(to_compound, jobs, chunksize=16) if d]
     print(f"{args.genre}: converted {len(done)}/{len(files)} files")
