@@ -165,8 +165,7 @@ def transfer_fields(data):
                          f"The corresponding count for Groove2Groove was {hits('g2g', 'profile_retrieval')}. "
                          f"On the more demanding generated-accompaniment chroma test, layered AMT scored "
                          f"{mean('layered', 'harmony_generated'):.3f} against Groove2Groove's "
-                         f"{mean('g2g', 'harmony_generated'):.3f}. Neither a correct reference match nor a high "
-                         "chroma score establishes which arrangement listeners would prefer."),
+                         f"{mean('g2g', 'harmony_generated'):.3f}. Chroma tests pitch-class content, not rhythm."),
         "ablation_readout": (f"The learned embedding and null style produced "
                              f"{hits('ours', 'profile_retrieval', subset)} and "
                              f"{hits('ours_no_style', 'profile_retrieval', subset)} correct profile identifications, "
@@ -181,9 +180,41 @@ def transfer_fields(data):
     }
 
 
+def _experiment_fields():
+    def archived(name, expected):
+        data = load(f"results/{name}.json")
+        if _archive_hash(data) != expected:
+            raise ValueError(f"{name}: results differ from the experiment described in the report")
+        return data
+
+    rhythm = archived("rhythm", "101e2649a6a2bfdae808b0c3a23729b9defebdd8b2c749f2c9dbf172269be8f3")["summary"]
+    sweep = archived("sensitivity", "55a40d05d1d1269b3163c2391a4502177f511d1f9f74d7dbbc7f32c796207842")["summary"]
+    runs = archived("temperature", "528ae01d9386615e5ee54e01c17a07bc6deb7e3e1d966433bcb88ef8b1fa7240")["runs"]
+    temperatures = {"Initial": [run["initial"] for run in runs]}
+    for run in runs:
+        for trial in run["trained"]:
+            temperatures.setdefault(f"{trial['tau']:.2f}", []).append(trial["retrieval"])
+    return {
+        "timing_table": table(["System", "Onset", "Other", "ID", "Drums", "Other", "ID"], (
+            [LABEL[s], *(value for kind in ("onset", "drum") for value in (
+                f"{rhythm[s][kind + '_cosine']:.3f}", f"{rhythm[s][kind + '_cosine_wrong']:.3f}",
+                f"{rhythm[s][kind + '_retrieval']:.1%}"))] for s in MAIN)),
+        "spacing_table": table(["System", "Density error", "Offbeat error", "IOI", "Other IOI"], (
+            [LABEL[s], f"{rhythm[s]['density_error']:.2f}", f"{rhythm[s]['offbeat_error']:.3f}",
+             f"{rhythm[s]['ioi_cosine']:.3f}", f"{rhythm[s]['ioi_cosine_wrong']:.3f}"] for s in MAIN)),
+        "temperature_table": table(["Temperature", "Seed 0", "Seed 1", "Mean"], (
+            [label, *(f"{value:.1%}" for value in (*values, fmean(values)))] for label, values in temperatures.items())),
+        "cutoff_table": table(["Top-p", "Empty", "Pitched", "Slots/bar", "Onset", "Chroma", "Time (s)"], (
+            [f"{r['top_p']:.2f}", f"{r['silent']}/{r['n']}", f"{r['pitched']}/{r['n']}",
+             f"{r['density']:.2f}", f"{r['onset_cosine']:.3f}", f"{r['harmony_generated']:.3f}",
+             f"{r['median_seconds']:.2f}"] for r in sweep)),
+    }
+
+
 def report_text():
     transfer = load("results/transfer.json")
     fields = transfer_fields(transfer)
+    fields.update(_experiment_fields())
     encoder = load("results/encoder.json")
     history = load("results/conditioning.json")
     demo = load("audio/demo.json")

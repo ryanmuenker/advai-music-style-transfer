@@ -56,16 +56,16 @@ def genre_of(path, fallback=None):
     return genre
 
 
-def pick_references(rolls, midi_dir, genres, per_genre):
-    d = np.load(rolls)
-    names = d["path" if "path" in d else "name"][d["split"] == "test"]
+def pick_references(rolls, midi_dir, genres, per_genre, *, split="test", bars=8):
+    with np.load(rolls) as d:
+        names = d["path" if "path" in d else "name"][d["split"] == split]
     chosen = []
     for g in genres:
         ranked = []
         for n in sorted(x for x in names if genre_of(x) == g):
             pm = pretty_midi.PrettyMIDI(str(Path(midi_dir) / n))
-            start = busiest_window(pm, bars_to_seconds(pm, 8))
-            clip = source_clip(pm, start, bars_to_seconds(pm, 8))
+            length = bars_to_seconds(pm, bars)
+            clip = source_clip(pm, busiest_window(pm, length), length)
             busy = sum(len(i.notes) > 8 for i in clip.instruments)
             ranked.append((-busy, n))
             if len(ranked) >= 12:

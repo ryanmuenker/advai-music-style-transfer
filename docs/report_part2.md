@@ -64,9 +64,9 @@ Table 5. Same three inputs before and after the sampler change. Groove2Groove is
 
 The eight bounded layered arrangements took 48–109 seconds each, with a median of 67 seconds, excluding model loading and scoring. We decoded the saved MIDIs and checked every generated part, excluding the fixed lead and bass. The original classical example contained 381 simultaneous attacks in one part; 379 shared a pitch. In all eight new arrangements the highest simultaneous count in any one generated part was eight, and no part repeated a pitch at the same onset. These are checks on the decoder's constraints, not evidence that the note density was musically appropriate.
 
-## 5.6 Listening example: keep the tune, change the band
+## 5.6 Worked example: keep the tune, change the band
 
-Use the seven rendered clips in `docs/audio/` with the report. Listen first to `source.mp3` for the melody of POP909 song 001, then `reference.mp3` for the XMIDI rock band. Compare the repaired `layered.mp3` and `g2g.mp3` at the same phrase: can you still follow that melody? Which instrument groups enter, and do they play with the same density or accents as the reference? The piano rolls make the distinction visible: colour identifies an instrument group, while note spacing and duration describe what that group plays. This is one fixed example, not a listening study.
+The seven clips in `docs/audio/` illustrate the measurements. For POP909 song 001, `source.mp3` supplies the melody and `reference.mp3` supplies the rock arrangement. Compare `layered.mp3` and `g2g.mp3` at the same phrase. In the piano rolls, colour identifies an instrument group, while note spacing and duration describe what that group plays.
 
 **Listen to the ending.** At 20.96 seconds in `pilot_layered.mp3`, 288 of the original string track's 510 decoded notes begin simultaneously on the same pitch (General MIDI program 48, decoded with `pretty_midi`). In the repaired version, the string track has 260 notes and at most two attacks at any one time. Neither render was edited to remove notes. Once a group passes the four-onset activity threshold, its timing has no effect on the overlap score. Correct instrumentation can therefore coexist with an implausibly dense ending.
 
@@ -76,15 +76,51 @@ For the within-clip demonstration, compare `reference_b.mp3` (jazz) with the sec
 
 ![The mid-phrase palette switch. Purple marks strings, orange marks piano, and the blue and green parts are source controls.](figures/morph.png){width=95%}
 
+## 5.7 Can timing alone identify the reference?
+
+The instrument profile rewards what the layered system explicitly requests. We therefore rescored **all 40 benchmark outputs** without using program identities as features, learned embeddings or pitches. We excluded AMT's fixed lead and bass and Groove2Groove's restored melody. We kept each full reference. The systems still differ in track count and in the role of bass: Groove2Groove generates its own, so it contributes to that system's timing scores.
+
+We mapped attacks to the nearest sixteenth note on each clip's beat grid and retained the first eight four-beat bars. A chord or several tracks starting in the same slot count once. For each of 16 positions in a bar we counted how many bars had an attack there. We compared the resulting vectors by cosine, first across all generated parts, then on drums alone. A missing drum part scores zero against a drum reference. All four references contained drums. We compared each output to its intended reference **and to the other three**, splitting top-rank credit equally on ties. Random ranking gives 25%.
+
+{{timing_table}}
+
+Table 6. Eight matched pairs per row. “Other” is the mean cosine to the three unintended references for the preceding feature. “ID” is the fraction ranking the target first. Two genre-list outputs lacked drums; we kept both in the denominator.
+
+The layered system identified **three of eight** references from all onsets and **one of eight** from drums, against eight of eight from the instrument profile. Its drum patterns were slightly closer to the wrong references on average. Groove2Groove had the highest drum similarity, but identified just three of eight by that feature. On the four song-001 ablations the adapted model identified **none** by all-onset timing, with or without the embedding.
+
+{{spacing_table}}
+
+Table 7. Mean absolute differences from the target in occupied slots per bar and in the fraction of occupied slots off quarter-note beats. Lower errors are better. IOI is cosine similarity of histograms of gaps between consecutive occupied slots, measured in sixteenths across the whole excerpt. Higher cosine is better.
+
+Why can cosine approach one without identifying the right song? Layered outputs occupy 15.59 of 16 slots per bar on average. With so little space left, quite different arrangements have nearly flat onset profiles and many one-slot gaps. Even the wrong references score highly. These timing measures do not reward copying program names, but they still depend on density and which parts are present. They discard dynamics, fine timing and much of the order of events. Offbeat share is not a measure of syncopation.
+
+## 5.8 Which hyperparameters changed the results?
+
+**Training temperature.** A smaller contrastive temperature gives more weight to similar negatives. We trained six short runs from scratch using the same CNN as in Section 4.1. Within each seed, three identical initial models saw exactly the same 32 batches of 32 distinct songs (1,024 sampled without replacement), paired windows and pitch shifts. We used AdamW with the same one-cycle schedule peaking at 0.001 over 32 updates. Only temperature changed. We compared retrieval rather than raw training losses, whose scale changes with temperature.
+
+{{temperature_table}}
+
+Table 8. Transposed same-song retrieval on 426 fixed validation queries from 213 songs. “Initial” scores each seed's untrained network. Each column uses the same queries and candidate pool.
+
+Temperature 0.10 had the highest two-seed mean after 32 updates, but 0.05 led for seed 0. The weakest setting, 0.20, ranked last for both seeds. **Every short run scored below its own initial network.** This rules out claiming an early improvement here. It does not tell us which temperature would win after 20 epochs. The original epoch-8 model was not replaced, and its test result is not a point on this validation curve.
+
+**Decoding cutoff.** Top-p restricts sampling to the most probable tokens covering a chosen probability mass. We crossed two other POP909 songs (005 and 006) with active rock and jazz references from the XMIDI validation split. We used the same activity selection rule as before on two-bar clips. For each of four pairs and three seeds (0–2), we reset the random seed and varied only the cutoff. The current bounded decoder ran pretrained AMT in one pass with the same controls and reference-derived program mask within each pair. The cutoff order rotated across seeds. We kept every output, including those with no new notes.
+
+{{cutoff_table}}
+
+Table 9. Twelve matched runs at each cutoff. Empty means only the fixed controls remain; pitched means at least one new non-drum note. Slots, onset cosine and generated-accompaniment chroma are means. Time is median generation time on Apple M2, excluding model loading and scoring.
+
+Only **two of 36** runs added pitched notes, both on song 005 with the rock reference and seed 2. At 0.95 the model occupied more slots and achieved higher mean onset similarity, but every nonempty accompaniment consisted entirely of drums. This does not justify choosing 0.95 as a better harmonic setting. Changing the cutoff alone did not reliably elicit the requested parts. The 12 trials per setting share just four pairs; they are not 12 independent songs. Neither experiment was used to retune the eight-bar benchmark.
+
 # 6. Discussion and limitations
 
 **Three distinct findings.** The encoder recognises related excerpts despite changes in key, while its linear genre accuracy does not exceed a three-statistic-per-group baseline. The learned generator improves token prediction, yet correct versus null style produces little separation on the transfer test. Explicit instrument selection addresses a narrower question and can be evaluated directly against the reference's band. It places no direct constraint on syncopation, bass motion, accent patterns or whether the parts sound convincing together. Groove2Groove's wider content input and paired training are important context for its results.
 
-**What the design cannot establish.** Each reference represents a different genre; retrieval cannot distinguish following that specific performance from choosing a genre-typical palette. The same four references and two source songs recur, so eight pairs do not supply eight independent samples of bands or songs. Reported differences are descriptive, not estimates of population effects. AMT generally contributes one stochastic sample per condition; comparing the best of three encoder-ranked candidates to one unconstrained sample also changes the sampling budget. Results from the external service depend on its deployed model and defaults. Neither MIDI scores nor the included audio substitute for a blinded listening study.
+**What the design cannot establish.** Each benchmark reference represents a different genre; retrieval cannot distinguish following that specific performance from choosing a genre-typical palette. The same four references and two source songs recur, so eight pairs do not supply eight independent samples of bands or songs. Reported differences are descriptive, not estimates of population effects. In the main comparison AMT contributes one stochastic sample per condition. In the reranking ablation, selecting the best of three candidates changes the sampling budget. Results from the external service depend on its deployed model and defaults.
 
-**What “fixed” means.** In all eight adapted clips, control velocities varied from 40 to 118 on input but were uniformly 72 on output. None of those controls exceeded AMT’s 9.99-second duration limit. Seven of eight bounded layered arrangements had generated notes extending beyond the excerpt, by up to 1.64 seconds. The current demo restores clipped controls directly and limits note ends. We rescored the saved music, including the pilot, counting short attacks. We did not substitute new renders or retrain either model. We recovered archived settings from run records; new runs store settings with file hashes.
+**What “fixed” means.** In all eight adapted clips, control velocities varied from 40 to 118 on input but were uniformly 72 on output. None of those controls exceeded AMT’s 9.99-second duration limit. Seven of eight bounded layered arrangements had generated notes extending beyond the excerpt, by up to 1.64 seconds. The current demo restores clipped controls directly and limits note ends. We rescored the saved music, including the pilot, counting short attacks. We did not replace the benchmark recordings or weights with development runs. We recovered archived settings from run records; new runs store settings with file hashes.
 
-**Next experiment.** Hold the set of programs fixed and ask the model to follow two different grooves played by that same band. A discriminating test would use several references *within* each genre, source songs with different meters and tempi, multiple generation seeds, and a nearest-neighbour audit for near-duplicate songs. Measure register, per-instrument onset patterns and accent positions in addition to membership; report variability across songs and references. In a blinded listening comparison, randomise system order and ask separate questions about melody recognisability, reference resemblance and musical coherence. More adapter training alone would not resolve the evaluation confounds.
+**Next experiment.** Hold the programs fixed and ask the model to follow two different grooves played by the same band. Use several references *within* each genre, vary source meter and tempo, and check for near-duplicate songs. Compare per-instrument accent positions and report variability across songs, references and seeds. More adapter training alone would not resolve these confounds.
 
 # 7. Ethics and responsible use
 
@@ -96,13 +132,13 @@ Finally, the seven General MIDI groupings, four-beat grid and genre labels privi
 
 # 8. Conclusion
 
-The project produced two useful but different tools: a learned embedding that retrieves musically related sections, and an arranger that can assign reference instruments separate generated parts while protecting a source melody. The adapter experiment bridges the two technically, not convincingly in the measured outputs. The practical choice here is to use explicit instrument control when the goal is changing the band. The research question left open is harder: can the generator follow what that band **plays**, even when instrumentation offers no clue?
+The encoder recognised related passages across key shifts, but conditioning the generator on that embedding barely changed its prediction loss. In the benchmark, explicit scheduling improved instrumentation overlap over the genre list. In a separate development experiment, changing the sampling cutoff rarely produced pitched accompaniment. The clearest limit was timing: the layered arrangements identified all eight targets by instrument profile but only three by onset pattern. These results support changing **who plays** the accompaniment, not reliable control over **how they play**.
 
 # 9. Reproducing the report
 
 The repository separates model training and generation from document export. `mst.encoder_data`, `mst.train_encoder` and `mst.evaluate_encoder` implement the representation experiment; `mst.conditioned_data` and `mst.train_conditioned` build and train the additive adapter. `mst.evaluate_transfer` selects, generates and scores pairs, and `mst.transfer` supports single arrangements. The README gives data and environment setup. The eight-pair benchmark uses POP909 IDs 001 and 002, eight bars, the four references recorded in the results, and the system definitions in Section 4. Leave the two sources separate when interpreting the four-pair ablations.
 
-To rebuild **both** documents, run `python3 scripts/build_report.py` at the repository root with Pandoc and XeLaTeX installed. The builder reads the evidence in `docs/results/`, including the original training history, corrected validation, encoder scores and pair-level results, plus the listening metadata and figures. It rejects incomplete comparisons and unverified sampler labels. No model download, inference or external demo call is required for export.
+The checkpoint archive `docs/checkpoints.zip` contains our encoder and adaptation weights, not the pretrained backbone or datasets. The README gives integrity checks and commands for restoring the weights, measuring rhythm and repeating the development experiment. For document export alone, run `python3 scripts/build_report.py` with Pandoc and XeLaTeX installed. Both documents use the archived evidence in `docs/results/`, demo metadata and figures. Export needs no model download, inference or external service.
 
 # References
 
@@ -111,6 +147,7 @@ To rebuild **both** documents, run `python3 scripts/build_report.py` at the repo
 - Cífka, O., Şimşekli, U. & Richard, G. (2020). [Groove2Groove: One-Shot Music Style Transfer with Supervision from Synthetic Data](https://doi.org/10.1109/TASLP.2020.3019642). IEEE/ACM Transactions on Audio, Speech, and Language Processing, 28, 2638–2650. [Demo and data](https://groove2groove.telecom-paris.fr/).
 - Dai, S., Zhang, Z. & Xia, G. G. (2018). [Music Style Transfer: A Position Paper](https://arxiv.org/abs/1803.06841). International Workshop on Musical Metacreation.
 - Hu, E. J., et al. (2021). [LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685). arXiv:2106.09685.
+- Min, L., Jiang, J., Xia, G. & Zhao, J. (2023). [Polyffusion: A Diffusion Model for Polyphonic Score Generation with Internal and External Controls](https://arxiv.org/abs/2307.10304). arXiv:2307.10304.
 - Raffel, C. (2016). [Learning-Based Methods for Comparing Sequences, with Applications to Audio-to-MIDI Alignment and Matching](https://colinraffel.com/publications/thesis.pdf). Doctoral dissertation, Columbia University. [Lakh MIDI Dataset and attribution](https://colinraffel.com/projects/lmd/).
 - Thickstun, J., Hall, D., Donahue, C. & Liang, P. (2023). [Anticipatory Music Transformer](https://arxiv.org/abs/2306.08620). arXiv:2306.08620. [Model checkpoint](https://huggingface.co/stanford-crfm/music-small-800k).
 - Tian, S., Zhang, C., Yuan, W., Tan, W. & Zhu, W. (2025). [XMusic: Towards a Generalized and Controllable Symbolic Music Generation Framework](https://arxiv.org/abs/2501.08809). IEEE Transactions on Multimedia. [XMIDI dataset](https://github.com/xmusic-project/XMIDI_Dataset).

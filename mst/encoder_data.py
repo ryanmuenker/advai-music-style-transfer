@@ -94,8 +94,10 @@ class PairDataset(Dataset):
         return len(self.store)
 
     def __getitem__(self, i):
+        return self.sample(i, np.random.default_rng())
+
+    def sample(self, i, rng):
         notes = self.store.notes(i)
-        rng = np.random.default_rng()
         views = [window(notes, s * BAR, transpose=int(rng.integers(-self.max_transpose, self.max_transpose + 1)))
                  for s in _window_starts(notes, 2, rng)]
         return torch.from_numpy(views[0]), torch.from_numpy(views[1]), i, int(self.store.genre[i])

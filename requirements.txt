@@ -15,4 +15,4 @@ openpyxl>=3.1,<4
 numpy
 tqdm
 gdown
-anticipation @ git+https://github.com/jthickstun/anticipation.git
+anticipation @ git+https://github.com/jthickstun/anticipation.git@af37397922665a0fb8d474d7988b0f3755a38d45

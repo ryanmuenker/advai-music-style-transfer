@@ -1,0 +1,50 @@
+{
+  "device": "mps",
+  "steps": 32,
+  "batch": 32,
+  "peak_lr": 0.001,
+  "train_pool": 3144,
+  "valid_songs": 213,
+  "valid_queries": 426,
+  "transpose": 6,
+  "runs": [
+    {
+      "seed": 0,
+      "order_sha256": "8dd9df44134ea4a9bea27a7b88943aefaf9628450054f7bb1225287736df25e1",
+      "initial": 0.3474178403755869,
+      "trained": [
+        {
+          "tau": 0.05,
+          "retrieval": 0.3051643192488263
+        },
+        {
+          "tau": 0.1,
+          "retrieval": 0.27699530516431925
+        },
+        {
+          "tau": 0.2,
+          "retrieval": 0.22535211267605634
+        }
+      ]
+    },
+    {
+      "seed": 1,
+      "order_sha256": "9ba2d2917230ea22f75ce09440fc3d1c0f5486555eb7ddaccb9d966baa5d2e61",
+      "initial": 0.3568075117370892,
+      "trained": [
+        {
+          "tau": 0.05,
+          "retrieval": 0.25586854460093894
+        },
+        {
+          "tau": 0.1,
+          "retrieval": 0.31220657276995306
+        },
+        {
+          "tau": 0.2,
+          "retrieval": 0.19718309859154928
+        }
+      ]
+    }
+  ]
+}

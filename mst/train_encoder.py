@@ -40,6 +40,15 @@ def _schedule(opt, lr, steps):
     return torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=steps, pct_start=max(0.1, 3 / steps))
 
 
+def train_step(model, opt, sched, x, labels, tau):
+    loss = contrastive_loss(model.project(model(x)), labels, tau)
+    opt.zero_grad(set_to_none=True)
+    loss.backward()
+    opt.step()
+    sched.step()
+    return loss.item()
+
+
 def main():
     ap = argparse.ArgumentParser(description="Train the contrastive style encoder on XMIDI piano rolls")
     ap.add_argument("--data", default="data/rolls/xmidi.npz")
@@ -92,12 +101,7 @@ def main():
             x = torch.cat([x1, x2]).to(device)
             ids = song if args.positives == "song" else genre
             labels = torch.cat([ids, ids]).to(device)
-            loss = contrastive_loss(model.project(model(x)), labels, args.tau)
-            opt.zero_grad(set_to_none=True)
-            loss.backward()
-            opt.step()
-            sched.step()
-            total += loss.item()
+            total += train_step(model, opt, sched, x, labels, args.tau)
         row = {"epoch": epoch, "loss": total / len(loader), "seconds": round(time.time() - t0)}
         if device == "mps":
             row["gpu_mem_gb"] = round(torch.mps.driver_allocated_memory() / 1e9, 2)
